@@ -1,0 +1,21 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "ZeroTyperance",
+  "repo": "DarthNuts/ZeroTyperance",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Mega Drive / Genesis ROM of Zero Tolerance (USA, Europe) (Rev A).",
+      "help": "Royalty-free from technopop.net: Zerotole.bin, inside zerotole.zip.",
+      "formats": [{ "type": "file", "extensions": ["bin", "md", "gen"] }],
+      "dumps": [{ "name": "USA, Europe (Rev A)", "size": 2097152, "crc32": "23f603f5" }]
+    }
+  ],
+  "start": {
+    "program": ["ZeroTyperance.exe"],
+    "args": ["--port", "8812", "--rom", "{input:game}"]
+  },
+  "saves": ["{data}/browser/Default/Local Storage/leveldb"],
+  "system": { "windows": { "version": "10" } }
+}

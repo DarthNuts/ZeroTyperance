@@ -2,9 +2,16 @@
 
 [Русская версия](README.ru.md)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 An independent re-implementation of the game engine of **Zero Tolerance** (Sega Mega Drive / Genesis, 1994) in
 TypeScript, running in your browser, in the console's picture or in HD. One or two players: co-op over your local
 network or the internet.
+
+**Online co-op**: play with a friend over the internet, each on their own computer. The original needed
+two consoles and a link cable; this is the only port of Zero Tolerance we know of with online co-op.
+
+[![Zero Tolerance Online Multiplayer (co-op), the video](https://img.youtube.com/vi/jkxdApAkDbY/hqdefault.jpg)](https://youtu.be/jkxdApAkDbY)
 
 **Beta:** the HD view (the Custom renderer) and co-op are experimental: they are still in beta and may contain bugs.
 
@@ -18,7 +25,7 @@ the results in the browser's storage. What it ships besides its code is the engi
 damage and the like, written as numbers) and the frame timing of the attract demos as measured on a console. To use
 your own copy of the ROM image instead, install with `ZT_NO_ROM=1` and pick it in the page.
 
-Version 0.3.1.
+Version 0.3.2.
 
 ## What it adds
 
@@ -31,7 +38,7 @@ The game plays as on the console. Around it ZeroTyperance adds:
 - **HUD layout** Bar or Corners (**F10**), the weapon's size, the field of view, the resolution and a frame limit.
 - **Controls**: *Original* (the pad's buttons on the keyboard, a gamepad or touch controls) or *Modern* (W A S D to
   walk and strafe, the mouse to turn, fire and switch items); every key can be rebound.
-- **Co-op** (beta) for two players over your local network or the internet (see Co-op below).
+- **Online co-op** (beta) for two players over your local network or the internet (see Co-op below).
 - **Passwords** (yours are kept for a quick start), **save states**, ten **cheat** switches and a game speed switch.
 - **Voice mode**: how often the announcer may repeat itself.
 - A setup wizard on the first start; every menu page also works with the mouse alone.
@@ -40,10 +47,10 @@ The game plays as on the console. Around it ZeroTyperance adds:
 
 **Windows:** from the [latest release](https://github.com/DarthNuts/ZeroTyperance/releases/latest) download
 
-- **`ZeroTyperance-0.3.1-setup.exe`**, the installer: no administrator rights; it installs into
+- **`ZeroTyperance-0.3.2-setup.exe`**, the installer: no administrator rights; it installs into
   `%LOCALAPPDATA%\Programs\ZeroTyperance`, adds a Start menu entry (and, if you tick it, a desktop shortcut) and an
   entry in Settings → Apps for uninstalling. Running a newer setup later updates the game.
-- or **`ZeroTyperance-0.3.1-windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
+- or **`ZeroTyperance-0.3.2-windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
   `ZeroTyperance.exe` in its folder.
 
 Both include Node.js 24.22.2 and download the ROM image (see above) when installed or first started. The files
@@ -88,7 +95,10 @@ zerotyperance
 It serves the game on `http://localhost:8802/` and opens your browser (Chrome, Edge or Firefox). The first time,
 the page checks the ROM image and extracts the assets once (a few minutes); without the downloaded image it asks
 you to pick one. Close the program's window, or
-press Ctrl+C, to stop it. Options: `--port N`, `--no-open`.
+press Ctrl+C, to stop it. Options: `--port N`, `--no-open`, `--rom FILE` (your own copy of the ROM image).
+
+**RecompLauncher** (Windows): its setup screen asks for your ROM image and checks it; Play then opens the game's
+window, and closing that window ends the game. The game does not download the ROM image then.
 
 ### Where your settings are kept
 
@@ -102,7 +112,10 @@ storage is part of your browser profile, under your user account, never in the g
 
 The game's folder holds only the program, the ROM image (`rom`) and, for the Windows app, its log
 `ZeroTyperance.log`. Another port or another browser starts with fresh settings: keep the same port between runs.
-Clearing the browser's site data for `http://localhost:8802` resets everything (see Uninstall).
+Clearing the browser's site data for `http://localhost:8802` resets everything (see Uninstall). Started from
+RecompLauncher, the game runs on port 8812 with a browser profile of its own in `recompdata` in the game's folder instead,
+so it starts with fresh settings there. RecompLauncher's backups hold your settings and saved passwords; save states stay
+in `recompdata` and are not in the backups.
 
 ## Co-op
 
@@ -180,7 +193,7 @@ release adds). The audio renderer's C source is in `audio/`. `launcher/` holds t
 beside the page: `launch.mjs` (the `zerotyperance` command), `server/server.mjs` (the local web and co-op server) and
 `unzip1.mjs` (unpacks the ROM image's zip). `windows/` holds the Windows app's sources: `launcher.c` and
 `launcher.rc` (`ZeroTyperance.exe`, built with MinGW-w64), `setup.nsi` (the installer, NSIS 3), `fetch_rom.mjs` (the
-ROM image download) and `make_icon.py` (draws `zt.ico`).
+ROM image download), `make_icon.py` (draws `zt.ico`) and `recomplauncher.json` (RecompLauncher's setup file).
 
 ## Credits
 

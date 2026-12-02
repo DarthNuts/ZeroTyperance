@@ -1,8 +1,12 @@
 // ZeroTyperance.exe - the native launcher of the Windows packages (portable zip and setup.exe).
-//   ZeroTyperance.exe [--port N] [--no-open]   start (or only open the window of the one that runs on that port)
+//   ZeroTyperance.exe [--port N] [--no-open] [--rom FILE]
+//                                             start (or only open the window of the one that runs on that port);
+//                                             --rom FILE: the player's ROM image, nothing is downloaded
 //   ZeroTyperance.exe --quit [--port N]        stop the one on that port; returns when it has stopped (<= 5 s)
 // Runs node\node.exe launch.mjs hidden, in one job object (KILL_ON_JOB_CLOSE: the children never outlive this
 // process), keeps a tray icon, opens an Edge / Chrome app window on http://localhost:N/.
+// Under RecompLauncher (RECOMPLAUNCHER_DATA is set) the window has a browser profile of its own in that folder, and
+// closing the window ends the program.
 // Wide-char Win32 only. Link: shell32 user32 advapi32 ws2_32.
 #ifndef UNICODE
 #define UNICODE
@@ -31,12 +35,15 @@ enum {
     WM_W_READY,             // worker: the server answers
     WM_W_EXITOK,            // worker: node exited 0 because one already ran: open the window, exit 0
     WM_W_FAIL,              // worker: could not start
-    WM_W_NODEDIED           // worker: node died while running (wParam = exit code)
+    WM_W_NODEDIED,          // worker: node died while running (wParam = exit code)
+    WM_W_CLOSED             // window_watch: the player closed the window (only with g_data)
 };
 enum { ID_OPEN = 1, ID_QUIT = 2 };
 
 static wchar_t g_dir[PATHCAP];      // the exe's own folder, no trailing backslash
 static wchar_t g_logpath[PATHCAP];
+static wchar_t g_rom[PATHCAP];      // --rom FILE, a full path; empty: rom\Zerotole.bin
+static wchar_t g_data[PATHCAP];     // RECOMPLAUNCHER_DATA; empty: the browser's usual profile
 static int g_port = DEFAULT_PORT;
 static int g_open = 1;
 static int g_test;                  // ZT_LAUNCHER_TEST=1: no MessageBox
@@ -190,9 +197,9 @@ done:
 // ---------------------------------------------------------------- children
 static HANDLE spawn(const wchar_t *exe, const wchar_t *args)
 {
-    wchar_t cmd[PATHCAP * 2];
-    _snwprintf(cmd, PATHCAP * 2 - 1, L"\"%ls\" %ls", exe, args);
-    cmd[PATHCAP * 2 - 1] = 0;
+    wchar_t cmd[PATHCAP * 4];
+    _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" %ls", exe, args);
+    cmd[PATHCAP * 4 - 1] = 0;
     STARTUPINFOW si;
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
@@ -229,7 +236,7 @@ static DWORD WINAPI worker(LPVOID unused)
     (void)unused;
     WSADATA wd;
     WSAStartup(MAKEWORD(2, 2), &wd);
-    wchar_t node[PATHCAP], rom[PATHCAP], fetch[PATHCAP], launch[PATHCAP], args[PATHCAP];
+    wchar_t node[PATHCAP], rom[PATHCAP], fetch[PATHCAP], launch[PATHCAP], args[PATHCAP * 3];
     _snwprintf(node, PATHCAP - 1, L"%ls\\node\\node.exe", g_dir);
     _snwprintf(rom, PATHCAP - 1, L"%ls\\rom\\Zerotole.bin", g_dir);
     _snwprintf(fetch, PATHCAP - 1, L"%ls\\fetch_rom.mjs", g_dir);
@@ -242,7 +249,7 @@ static DWORD WINAPI worker(LPVOID unused)
         PostMessageW(g_hwnd, WM_W_FAIL, 0, 0);
         return 0;
     }
-    if (!file_exists(rom) && file_exists(fetch)) {
+    if (!g_rom[0] && !file_exists(rom) && file_exists(fetch)) {
         PostMessageW(g_hwnd, WM_W_ROMBALLOON, 0, 0);
         logw(L"[launcher] no ROM image: running fetch_rom.mjs");
         _snwprintf(args, PATHCAP - 1, L"\"%ls\"", fetch);
@@ -262,8 +269,10 @@ static DWORD WINAPI worker(LPVOID unused)
         }
     }
 
-    _snwprintf(args, PATHCAP - 1, L"\"%ls\" --no-open --port %d", launch, g_port);
-    logw(L"[launcher] starting node launch.mjs --no-open --port %d", g_port);
+    if (g_rom[0]) _snwprintf(args, PATHCAP * 3 - 1, L"\"%ls\" --no-open --port %d --rom \"%ls\"", launch, g_port, g_rom);
+    else _snwprintf(args, PATHCAP * 3 - 1, L"\"%ls\" --no-open --port %d", launch, g_port);
+    args[PATHCAP * 3 - 1] = 0;
+    logw(L"[launcher] starting node launch.mjs --no-open --port %d%ls", g_port, g_rom[0] ? L" --rom (the player's)" : L"");
     HANDLE n = spawn(node, args);
     if (!n) {
         _snwprintf(g_failWhy, 255, L"node.exe could not be started.");
@@ -339,18 +348,38 @@ static int under_env(const wchar_t *var, const wchar_t *rel, wchar_t *out, DWORD
     return file_exists(out);
 }
 
+// With g_data: waits for the browser's own process. One that hands its window to a process already running with the
+// profile is gone at once (< 3 s) and says nothing about the window.
+static DWORD WINAPI window_watch(LPVOID proc)
+{
+    DWORD t0 = GetTickCount();
+    int w = wait_proc((HANDLE)proc, INFINITE);
+    CloseHandle((HANDLE)proc);
+    if (w == 1 && GetTickCount() - t0 >= 3000) {
+        logw(L"[launcher] the window was closed");
+        PostMessageW(g_hwnd, WM_W_CLOSED, 0, 0);
+    }
+    return 0;
+}
+
 static int run_app(const wchar_t *exe, const wchar_t *url)
 {
-    wchar_t cmd[PATHCAP * 2];
-    _snwprintf(cmd, PATHCAP * 2 - 1, L"\"%ls\" --app=%ls", exe, url);
-    cmd[PATHCAP * 2 - 1] = 0;
+    wchar_t cmd[PATHCAP * 4];
+    if (g_data[0])
+        _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" --app=%ls --user-data-dir=\"%ls\\browser\" --disk-cache-dir=\"%ls\\cache\\browser\" "
+                   L"--no-first-run --no-default-browser-check --disable-background-mode", exe, url, g_data, g_data);
+    else
+        _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" --app=%ls", exe, url);
+    cmd[PATHCAP * 4 - 1] = 0;
     STARTUPINFOW si;
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
     PROCESS_INFORMATION pi;
     if (!CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return 0;
     CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
+    HANDLE th = g_data[0] ? CreateThread(NULL, 0, window_watch, pi.hProcess, 0, NULL) : NULL;
+    if (th) CloseHandle(th);
+    else CloseHandle(pi.hProcess);
     logw(L"[launcher] opened %ls", cmd);
     return 1;
 }
@@ -444,7 +473,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         balloon(L"ZeroTyperance", L"Getting the ROM image from technopop.net (first start)");
         return 0;
     case WM_W_READY:
-        balloon(L"ZeroTyperance", L"ZeroTyperance keeps running here: right-click, Quit to stop it.");
+        if (!g_data[0]) balloon(L"ZeroTyperance", L"ZeroTyperance keeps running here: right-click, Quit to stop it.");
         if (g_open || g_wantOpen) open_window();
         return 0;
     case WM_W_EXITOK:
@@ -454,6 +483,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         return 0;
     case WM_W_FAIL:
         fail_box();
+        DestroyWindow(h);
+        return 0;
+    case WM_W_CLOSED:
         DestroyWindow(h);
         return 0;
     case WM_W_NODEDIED:
@@ -512,9 +544,14 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmdline, int show)
             long v = wcstol(argv[++i], &e, 10);
             if (*e || v < 1 || v > 65535) return 2;
             g_port = (int)v;
+        } else if (!wcscmp(argv[i], L"--rom") && i + 1 < argc) {
+            DWORD k = GetFullPathNameW(argv[++i], PATHCAP, g_rom, NULL);
+            if (k == 0 || k >= PATHCAP) return 2;
         } else if (!wcscmp(argv[i], L"--no-open")) g_open = 0;
         else if (!wcscmp(argv[i], L"--quit")) quit = 1;
     }
+    DWORD dn = GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA", g_data, PATHCAP);
+    if (dn == 0 || dn >= PATHCAP) g_data[0] = 0;
     wchar_t tv[8];
     g_test = GetEnvironmentVariableW(L"ZT_LAUNCHER_TEST", tv, 8) > 0 && tv[0] == L'1';
 

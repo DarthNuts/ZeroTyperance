@@ -1,5 +1,5 @@
 // ZeroTyperance launcher: serves the game page and the co-op server on one port, then opens the browser.
-//   zerotyperance [--port N] [--no-open] [--version] [--help]
+//   zerotyperance [--port N] [--no-open] [--rom FILE] [--version] [--help]
 // A second start while one runs only opens the browser. The page keeps the extracted assets in the browser's
 // storage for http://localhost:PORT, so keep the same port between runs (the default is 8802).
 import http from 'node:http';
@@ -16,9 +16,10 @@ const VERSION = fs.readFileSync(path.join(HERE, 'VERSION'), 'utf8').trim();
 const DEFAULT_PORT = 8802;
 
 const USAGE = `ZeroTyperance ${VERSION}
-usage: zerotyperance [--port N] [--no-open] [--version]
+usage: zerotyperance [--port N] [--no-open] [--rom FILE] [--version]
   --port N    serve on port N (default ${DEFAULT_PORT}); the browser keeps your assets per port
   --no-open   do not open the browser
+  --rom FILE  your copy of the ROM image (default: the one the installer downloaded, if any)
 Close this window (or press Ctrl+C) to stop the game server.`;
 
 function parseArgs(av) {
@@ -29,6 +30,7 @@ function parseArgs(av) {
       o.port = Number(av[++i]);
       if (!Number.isInteger(o.port) || o.port < 1 || o.port > 65535) throw new Error(`bad port ${av[i]}`);
     } else if (a === '--no-open') o.open = false;
+    else if (a === '--rom' && i + 1 < av.length) o.rom = path.resolve(av[++i]);
     else if (a === '--version' || a === '-v') o.version = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`unknown argument ${a}`);
@@ -88,15 +90,17 @@ async function main() {
     console.error(`zerotyperance: port ${o.port} is used by another program; start with --port N`);
     process.exit(1);
   }
+  const rom = o.rom ?? ROM;
+  const haveRom = fs.statSync(rom, { throwIfNoEntry: false })?.isFile() === true;
   let s;
   try {
-    s = await startServer({ site: APP, port: o.port, ...(fs.existsSync(ROM) ? { rom: ROM } : {}) });
+    s = await startServer({ site: APP, port: o.port, ...(haveRom ? { rom } : {}) });
   } catch (e) {
     console.error(`zerotyperance: the server did not start: ${e.message}`);
     process.exit(1);
   }
   console.log(`ZeroTyperance ${VERSION} on ${url}`);
-  if (!fs.existsSync(ROM)) console.log('No bundled ROM image: the page asks you for one.');
+  if (!haveRom) console.log(o.rom ? `No ROM image at ${o.rom}: the page asks you for one.` : 'No bundled ROM image: the page asks you for one.');
   console.log('Co-op on your network: the other player opens this computer\'s address with the same port (the Co-op page lists it).');
   console.log('Close this window (or press Ctrl+C) to stop the game server.');
   const stop = async () => { try { await s.close(); } finally { process.exit(0); } };
