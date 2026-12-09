@@ -3,6 +3,8 @@ import type { AppConstants } from "./constants.js";
 import { ACTIONS, defaultKeyBindings, defaultPadBindings } from "./input.js";
 import type { KeyBindings, PadBindings } from "./input.js";
 import { MODERN_ACTIONS, defaultModernBindings } from "./modern_input.js";
+import { defaultModernPad, normalizeModernPad, type ModernPadBindings } from "./modern_pad.js";
+import { normalizePadDevice, type PadDeviceChoice } from "./pad_device.js";
 import type { ModernBindings } from "./modern_input.js";
 export const SETTINGS_VERSION = 1;
 const VOLUME_MIN = 0;
@@ -22,6 +24,8 @@ export interface ModernSettings {
     turn_backlog: "steps6" | "unlimited";
     selection: "carousel" | "slots";
     crouch_toggle: boolean;
+    pad: ModernPadBindings;
+    stick_speed: number;
 }
 const PERCENT_MAX = 100;
 export type HdLayout = "corners" | "bar";
@@ -137,6 +141,7 @@ export interface Settings {
     input: {
         keys: KeyBindings;
         pad: PadBindings;
+        pad_device: PadDeviceChoice;
         touch: "auto" | "on" | "off";
         mouse: {
             enabled: boolean;
@@ -161,6 +166,7 @@ export function defaultModernSettings(c: AppConstants): ModernSettings {
         keys: defaultModernBindings(c),
         mouse: { sensitivity: c.modern.mouse.sensDefault, accel: 0, decel: 0, smoothing: 1 },
         turn_cap: "fast", turn_backlog: "steps6", selection: "slots", crouch_toggle: false,
+        pad: defaultModernPad(c), stick_speed: c.modern.stickSpeed.def,
     };
 }
 function modernKeys(v: unknown, d: ModernBindings): ModernBindings {
@@ -179,6 +185,20 @@ function modernKeys(v: unknown, d: ModernBindings): ModernBindings {
     }
     return out;
 }
+function stickSpeedOf(v: unknown, c: AppConstants): number {
+    const s = c.modern.stickSpeed;
+    return typeof v === "number" && Number.isInteger(v) && v >= s.min && v <= s.max && (v - s.min) % s.step === 0 ? v : s.def;
+}
+const PAD_ABC_UNTIL_338: Readonly<Record<"a" | "b" | "c", number>> = { a: 0, b: 1, c: 2 };
+const ROWS_SINCE_337: readonly (typeof ACTIONS)[number][] = ["renderer", "layout", "moment", "motion_log"];
+export function isOldDefaultPad(v: unknown, d: PadBindings): boolean {
+    if (!isObj(v))
+        return false;
+    if (ROWS_SINCE_337.some((a) => a in v))
+        return false;
+    const old: PadBindings = { ...d, ...PAD_ABC_UNTIL_338 };
+    return ACTIONS.every((a) => ROWS_SINCE_337.includes(a) || (v[a] ?? null) === old[a]);
+}
 function normalizeModern(v: unknown, c: AppConstants, d: ModernSettings): ModernSettings {
     const m = isObj(v) ? v : {};
     const mouse = isObj(m.mouse) ? m.mouse : {};
@@ -194,6 +214,8 @@ function normalizeModern(v: unknown, c: AppConstants, d: ModernSettings): Modern
         turn_backlog: oneOf(m.turn_backlog, ["steps6", "unlimited"], d.turn_backlog),
         selection: oneOf(m.selection, ["carousel", "slots"], d.selection),
         crouch_toggle: bool(m.crouch_toggle, d.crouch_toggle),
+        pad: normalizeModernPad(m.pad, d.pad),
+        stick_speed: stickSpeedOf(m.stick_speed, c),
     };
 }
 export function defaultHdSettings(): HdSettings {
@@ -234,7 +256,7 @@ export function defaultSettings(c: AppConstants): Settings {
         audio: { volume: c.audio.volumeDefault, mute: false, voice_mode: "once_per_phrase", voice_interval: VOICE_INTERVAL_DEFAULT },
         game: { intro: "start", fix_990: true },
         cheats: { c1: false, c2: false, c3: false, c4: false, c5: "off", c6: "off" },
-        input: { keys: defaultKeyBindings(c), pad: defaultPadBindings(c), touch: c.touch.default, mouse: { enabled: false, sensitivity: c.mouse.sensDefault, raw: false },
+        input: { keys: defaultKeyBindings(c), pad: defaultPadBindings(c), pad_device: "auto", touch: c.touch.default, mouse: { enabled: false, sensitivity: c.mouse.sensDefault, raw: false },
             scheme: "modern", modern: defaultModernSettings(c) },
         passwords: { saved: Array.from({ length: c.pw.slots }, () => "") },
         net: { server: "", stun: [], delay: null },
@@ -255,19 +277,26 @@ function bindings<T extends string | number>(v: unknown, d: Record<(typeof ACTIO
         return { ...d };
     const out = { ...d };
     const seen = new Set<T>();
+    const fromDefault: (typeof ACTIONS)[number][] = [];
     for (const a of ACTIONS) {
         const x = v[a];
         if (x === null)
             out[a] = null;
-        else if (ok(x) && !seen.has(x))
+        else if (ok(x) && !seen.has(x)) {
             out[a] = x;
-        else if (x !== undefined)
-            out[a] = d[a];
-        if (out[a] !== null) {
-            if (seen.has(out[a] as T))
-                out[a] = null;
-            else
-                seen.add(out[a] as T);
+            seen.add(x);
+        }
+        else
+            fromDefault.push(a);
+    }
+    for (const a of fromDefault) {
+        const x = d[a];
+        if (x !== null && seen.has(x))
+            out[a] = null;
+        else {
+            out[a] = x;
+            if (x !== null)
+                seen.add(x);
         }
     }
     return out;
@@ -322,7 +351,9 @@ export function normalizeSettings(v: unknown, c: AppConstants, fov?: FovRange): 
         },
         input: {
             keys: bindings(input.keys, d.input.keys, (x): x is string => typeof x === "string" && x !== ""),
-            pad: bindings(input.pad, d.input.pad, (x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0),
+            pad: isOldDefaultPad(input.pad, d.input.pad) ? { ...d.input.pad }
+                : bindings(input.pad, d.input.pad, (x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0),
+            pad_device: normalizePadDevice(input.pad_device),
             touch: oneOf(input.touch, ["auto", "on", "off"], d.input.touch),
             scheme: oneOf(input.scheme, ["original", "modern"], d.input.scheme),
             modern: normalizeModern(input.modern, c, d.input.modern),

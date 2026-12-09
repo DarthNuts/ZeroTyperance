@@ -24,6 +24,7 @@ export interface AppConstants {
     readonly keys: Readonly<Record<"up" | "down" | "left" | "right" | "a" | "b" | "c" | "start" | "menu" | "fullscreen" | "mute" | "stateSave" | "stateLoad" | "savePassword" | "renderer" | "layout" | "moment" | "motionLog", string>>;
     readonly pad: Readonly<Record<"up" | "down" | "left" | "right" | "a" | "b" | "c" | "start" | "menu", number>> & {
         readonly stickDeadZone: number;
+        readonly trigger: number;
     };
     readonly audio: {
         readonly volumeDefault: number;
@@ -59,6 +60,14 @@ export interface AppConstants {
             readonly smoothMax: number;
         };
         readonly turnBacklogSteps: number;
+        readonly pad: Readonly<Record<"forward" | "back" | "strafeLeft" | "strafeRight" | "turnLeft" | "turnRight" | "jump" | "crouch" | "fire" | "nextItem" | "prevItem" | "slot1" | "slot2" | "slot3" | "slot4" | "slot5" | "pause", string>>;
+        readonly padTurnDeadZone: number;
+        readonly stickSpeed: {
+            readonly def: number;
+            readonly min: number;
+            readonly max: number;
+            readonly step: number;
+        };
     };
     readonly motionLogBobUnits: number;
     readonly slides: {
@@ -168,7 +177,7 @@ export function appConstantsFrom(doc: unknown): AppConstants {
         pad: Object.freeze({
             up: int("APP.PAD.UP"), down: int("APP.PAD.DOWN"), left: int("APP.PAD.LEFT"), right: int("APP.PAD.RIGHT"),
             a: int("APP.PAD.A"), b: int("APP.PAD.B"), c: int("APP.PAD.C"), start: int("APP.PAD.START"), menu: int("APP.PAD.MENU"),
-            stickDeadZone: num("APP.PAD.STICK_DEADZONE"),
+            stickDeadZone: num("APP.PAD.STICK_DEADZONE"), trigger: num("APP.PAD.TRIGGER"),
         }),
         modern: Object.freeze({
             keys: Object.freeze({
@@ -185,6 +194,17 @@ export function appConstantsFrom(doc: unknown): AppConstants {
                 sensDefault: int("APP.MODERN.MOUSE.SENS_DEFAULT"), smoothMax: int("APP.MODERN.MOUSE.SMOOTH_MAX"),
             }),
             turnBacklogSteps: int("APP.MODERN.TURN_BACKLOG_STEPS"),
+            pad: Object.freeze({
+                forward: name("APP.MODERN.PAD.FORWARD"), back: name("APP.MODERN.PAD.BACK"),
+                strafeLeft: name("APP.MODERN.PAD.STRAFE_LEFT"), strafeRight: name("APP.MODERN.PAD.STRAFE_RIGHT"),
+                turnLeft: name("APP.MODERN.PAD.TURN_LEFT"), turnRight: name("APP.MODERN.PAD.TURN_RIGHT"),
+                jump: name("APP.MODERN.PAD.JUMP"), crouch: name("APP.MODERN.PAD.CROUCH"), fire: name("APP.MODERN.PAD.FIRE"),
+                nextItem: name("APP.MODERN.PAD.NEXT"), prevItem: name("APP.MODERN.PAD.PREV"),
+                slot1: name("APP.MODERN.PAD.SLOT1"), slot2: name("APP.MODERN.PAD.SLOT2"), slot3: name("APP.MODERN.PAD.SLOT3"),
+                slot4: name("APP.MODERN.PAD.SLOT4"), slot5: name("APP.MODERN.PAD.SLOT5"), pause: name("APP.MODERN.PAD.PAUSE"),
+            }),
+            padTurnDeadZone: num("APP.MODERN.PAD.TURN_DEADZONE"),
+            stickSpeed: Object.freeze({ def: int("APP.MODERN.STICK_SPEED.DEFAULT"), min: int("APP.MODERN.STICK_SPEED.MIN"), max: int("APP.MODERN.STICK_SPEED.MAX"), step: int("APP.MODERN.STICK_SPEED.STEP") }),
         }),
         motionLogBobUnits: int("APP.MOTIONLOG.BOB_UNITS"),
         touch: Object.freeze({

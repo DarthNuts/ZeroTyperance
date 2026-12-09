@@ -1,4 +1,4 @@
-export type PageId = "root" | "settings" | "gameplay" | "password" | "coop" | "states" | "input" | "video" | "sound" | "hd_hud" | "cheats" | "about";
+export type PageId = "root" | "settings" | "gameplay" | "password" | "coop" | "states" | "input" | "keyboard" | "gamepad" | "video" | "sound" | "hd_hud" | "cheats" | "about";
 export type MenuKey = "up" | "down" | "left" | "right" | "choose" | "back";
 export interface RowDef {
     readonly page: Exclude<PageId, "root">;
@@ -13,6 +13,14 @@ export const SETTINGS_ROWS: readonly RowDef[] = [
     { page: "video", label: "Video" },
     { page: "sound", label: "Sound" },
     HD_HUD_ROW,
+];
+export type InputSubPage = "keyboard" | "gamepad";
+export const INPUT_SUB_PAGES: readonly {
+    readonly page: InputSubPage;
+    readonly label: string;
+}[] = [
+    { page: "keyboard", label: "Keyboard" },
+    { page: "gamepad", label: "Gamepad" },
 ];
 export const ROWS: readonly RowDef[] = [
     { page: "password", label: "Password" },
@@ -80,6 +88,14 @@ export class MenuModel {
     get item(): number { return this.itemCursor; }
     rootLabels(): string[] {
         return this.rootEntries().map((e) => (e === "play" ? (this.gameRunning ? "Resume" : "Play") : e === "save_password" ? "Save password" : e.label));
+    }
+    private subReturn = 0;
+    openSub(page: InputSubPage): void {
+        if (this.pageId !== "input")
+            return;
+        this.subReturn = this.itemCursor;
+        this.pageId = page;
+        this.itemCursor = 0;
     }
     reenter(page: PageId): void { this.pageId = page; this.itemCursor = 0; }
     setItemCount(page: PageId, n: number): void {
@@ -170,6 +186,11 @@ export class MenuModel {
             case "right": return n > 0 ? { type: "adjust", page, index: this.itemCursor, delta: 1 } : { type: "none" };
             case "choose": return n > 0 ? { type: "item", page, index: this.itemCursor } : { type: "none" };
             case "back": {
+                if (INPUT_SUB_PAGES.some((r) => r.page === page)) {
+                    this.pageId = "input";
+                    this.itemCursor = this.subReturn;
+                    return { type: "leave", page };
+                }
                 const at = SETTINGS_ROWS.findIndex((r) => r.page === page);
                 if (at >= 0) {
                     this.pageId = "settings";

@@ -6,7 +6,8 @@ import type { AssetStore } from "./store.js";
 import { GameHost } from "./game.js";
 import { pagePackDoc } from "./page_pack.js";
 import type { BundleSource } from "./game.js";
-import { clearBinding, clearModernBinding, inputRowLayout, isClearKey, type ClearPart, type InputRowDesc } from "./input_rows.js";
+import { clearBinding, clearModernBinding, clearModernPad, pageRowLayout, isClearKey, type ClearPart, type InputPage, type InputRowDesc } from "./input_rows.js";
+import { deviceRowText, listDevices, stepDevice } from "./pad_device.js";
 import { numberCells, numberClick, numberKey } from "./number_row.js";
 import type { NumberRow } from "./number_row.js";
 import { ACTIONS, HOTKEYS, InputState, defaultKeyBindings, defaultPadBindings, rebindKey, rebindPad } from "./input.js";
@@ -30,7 +31,8 @@ import { MODERN_IDLE } from "../modern/canonical.js";
 import { CHARACTER_NAMES, createCoopPage, onlineConnector } from "./coop_dom.js";
 import type { CoopPageController, WaitingScreen } from "./coop_dom.js";
 import { REASON_OWN_ERROR } from "../net/rollback.js";
-import { padPoll } from "./pad_poll.js";
+import { padPoll, type GamepadLike } from "./pad_poll.js";
+import { defaultModernPad, heldPadInputs, padInputName, rebindModernPad, type PadFrame } from "./modern_pad.js";
 import { paintScreen, realGameOver, realOwnPause, realPartnerInfo, realSeatScreen, seatHearsEffect } from "./coop_live.js";
 import { STEP_CLOCK_TICK_MS, STEP_CLOCK_WORKER_SOURCE, workerStepClock } from "./step_clock.js";
 import type { ClockWorker } from "./step_clock.js";
@@ -38,7 +40,7 @@ import { netConstantsFrom } from "../net/constants.js";
 import { ORIGINAL_SCHEME, packModernPad } from "../net/scheme.js";
 import type { SeatScheme } from "../net/scheme.js";
 import type { NetConstants } from "../net/constants.js";
-import { MenuModel, ROWS, SETTINGS_ROW, SETTINGS_ROWS, menuKeyOf } from "./menu.js";
+import { INPUT_SUB_PAGES, MenuModel, ROWS, SETTINGS_ROW, SETTINGS_ROWS, menuKeyOf } from "./menu.js";
 import { SetupWizard, VOICE_INTERVAL_LABEL, closeWizard, finishWizard, withWizardValues } from "./wizard.js";
 import type { MenuEffect, MenuKey, PageId } from "./menu.js";
 import { CHEAT_ROWS, FIX990_ROW, cheatValue, stepCheat } from "./cheats_page.js";
@@ -88,11 +90,21 @@ const SEED_RANGE = 2 ** 32;
 const STEP_CLOCK_WORKER_FILE = "dist/impl/release/step_clock_worker.js";
 const FREE_ENTRY_LENGTH = 9;
 const fetchFirst = (names: readonly string[]): Promise<unknown> => pagePackDoc(names);
+const PAGE_KEY_ROWS: readonly Action[] = ["renderer", "layout", "moment", "motion_log"];
+const PAD_MENU_CHOOSE = 0;
+const PAD_MENU_BACK = 1;
+const PAD_GAME_BUTTONS: readonly Action[] = ["a", "b", "c"];
+export const TEST_ONLY_APP: {
+    padMenu338: boolean;
+    fixedKeys336: boolean;
+    trace: ((a: string) => void) | null;
+} = { padMenu338: false, fixedKeys336: false, trace: null };
 const ACTION_LABELS: Readonly<Record<Action, string>> = {
     up: "Up", down: "Down", left: "Left", right: "Right", a: "A", b: "B", c: "C", start: "Start",
     a_up: "A + Up", a_down: "A + Down", a_left: "A + Left", a_right: "A + Right",
     menu: "Menu", fullscreen: "Full screen", mute: "Mute", state_save: "Save state (slot 1)", state_load: "Load state (slot 1)",
     pw_save: "Save password",
+    renderer: "Renderer", layout: "HUD layout", moment: "Moment file", motion_log: "Motion log",
 };
 const MODERN_LABELS: Readonly<Record<ModernAction, string>> = {
     forward: "Forward", back: "Back", strafeLeft: "Strafe left", strafeRight: "Strafe right", turnLeft: "Turn left", turnRight: "Turn right",
@@ -175,10 +187,11 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         bindings: settings.input.modern.keys, mouse: settings.input.modern.mouse,
         turnCap: settings.input.modern.turn_cap, crouchToggle: settings.input.modern.crouch_toggle,
         turnBacklogSteps: settings.input.modern.turn_backlog === "steps6" ? c.modern.turnBacklogSteps : null,
+        pad: { bindings: settings.input.modern.pad, stickSpeed: settings.input.modern.stick_speed, stickDeadZone: c.pad.stickDeadZone, trigger: c.pad.trigger, turnDeadZone: c.modern.padTurnDeadZone },
     });
     let modernIn: ModernInputState | null = null;
     let modernCapture: ModernAction | null = null;
-    void fetchFirst(MODERN_URLS).then((doc) => { modernIn = new ModernInputState(modernCfg(), modernCapsFrom(doc)); }, () => { note = "The Modern scheme's data could not be loaded: the Original scheme is used."; if (menuOpen)
+    void fetchFirst(MODERN_URLS).then((doc) => { modernIn = new ModernInputState(modernCfg(), modernCapsFrom(doc), () => performance.now()); }, () => { note = "The Modern scheme's data could not be loaded: the Original scheme is used."; if (menuOpen)
         render(); });
     const modernLive = (): ModernInputState | null => (modernOn() ? modernIn : null);
     const syncModern = (): void => {
@@ -270,9 +283,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         }[];
         group?: string;
         num?: NumberRow;
-        keyText?: string;
-        padText?: string;
-        clear?: (part: ClearPart) => void;
+        clear?: () => void;
     }
     let passwords: PasswordRow[] | null = null;
     let alphabet = "";
@@ -488,11 +499,14 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         value: string;
         act(delta: -1 | 1, chosen: boolean): void;
         num?: NumberRow;
-        keyText?: string;
-        padText?: string;
-        clear?: (part: ClearPart) => void;
+        clear?: () => void;
     }
-    function inputRows(): InputRow[] {
+    const isInputPage = (p: PageId): p is InputPage => p === "input" || p === "keyboard" || p === "gamepad";
+    const bindHalf = (): ClearPart => (menu.page === "gamepad" ? "pad" : "key");
+    const padList = () => listDevices<GamepadLike>(typeof navigator.getGamepads === "function" ? navigator.getGamepads() : []);
+    const deviceText = (): string => deviceRowText(padList(), settings.input.pad_device);
+    function inputRows(page: InputPage): InputRow[] {
+        const half: ClearPart = page === "gamepad" ? "pad" : "key";
         const step = (delta: -1 | 1, chosen: boolean): number => (chosen ? 1 : delta);
         const numRow = (label: string, value: number, min: number, max: number, set: (v: number) => void): InputRow => {
             const num: NumberRow = { value, min, max, step: 1 };
@@ -516,9 +530,9 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         };
         const codes = (a: ModernAction): string => (settings.input.modern.keys[a].length === 0 ? "(unbound)" : settings.input.modern.keys[a].join(", "));
         const mm = settings.input.modern.mouse;
-        const layout = inputRowLayout({
+        const layout = pageRowLayout(page, {
             scheme: modernOn() ? "modern" : "original", actions: ACTIONS, hotkeys: HOTKEYS, modernActions: MODERN_ACTIONS,
-            labels: ACTION_LABELS, modernLabels: MODERN_LABELS,
+            labels: ACTION_LABELS, modernLabels: MODERN_LABELS, motionLog: motion !== null,
         });
         const build = (d: InputRowDesc): InputRow => {
             const label = d.label;
@@ -535,38 +549,60 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                             render();
                         },
                     };
+                case "keyboard_page":
+                case "gamepad_page": {
+                    const to = d.kind === "keyboard_page" ? "keyboard" : "gamepad";
+                    return { label, value: "", act: (_d, chosen) => { if (chosen) {
+                            menu.openSub(to);
+                            menu.setItemCount(to, items(to).length);
+                            deviceShown = deviceText();
+                            render();
+                        } } };
+                }
+                case "device":
+                    return {
+                        label, value: deviceText(),
+                        act: (delta, chosen) => {
+                            const next = stepDevice(padList(), settings.input.pad_device, step(delta, chosen) < 0 ? -1 : 1);
+                            change(() => { settings = { ...settings, input: { ...settings.input, pad_device: next } }; });
+                        },
+                    };
                 case "binding": {
                     const a = d.action as Action;
                     const waiting = capture?.action === a;
                     return {
                         label,
-                        value: waiting ? "press a key or a pad button..." : `${keyName(settings.input.keys[a])}  |  ${padName(settings.input.pad[a])}`,
-                        ...(waiting ? {} : { keyText: keyName(settings.input.keys[a]), padText: padName(settings.input.pad[a]) }),
+                        value: waiting ? (half === "pad" ? "press a pad button..." : "press a key...") : half === "pad" ? padName(settings.input.pad[a]) : keyName(settings.input.keys[a]),
                         act: (_d, chosen) => { if (chosen) {
                             capture = { action: a };
                             render();
                         } },
-                        clear: (part) => clearOriginal(a, part),
+                        clear: () => clearOriginal(a, half),
                     };
                 }
                 case "defaults":
-                    return { label, value: "", act: (_d, chosen) => { if (chosen)
-                            changeBindings(defaultKeyBindings(c), defaultPadBindings(c)); } };
+                    return { label, value: "", act: (_d, chosen) => { if (chosen) {
+                            if (half === "pad")
+                                changeBindings(settings.input.keys, defaultPadBindings(c));
+                            else
+                                changeBindings(defaultKeyBindings(c), settings.input.pad);
+                        } } };
                 case "modern_binding": {
                     const a = d.action as ModernAction;
                     return {
                         label,
-                        value: modernCapture === a ? "press a key, a mouse button or turn the wheel..." : codes(a),
+                        value: modernCapture === a ? (half === "pad" ? "press a pad button or push a stick..." : "press a key, a mouse button or turn the wheel...")
+                            : half === "pad" ? padInputName(settings.input.modern.pad[a]) : codes(a),
                         act: (_d, chosen) => { if (chosen) {
                             modernCapture = a;
                             render();
                         } },
-                        clear: () => clearModernRow(a),
+                        clear: () => clearModernRow(a, half),
                     };
                 }
                 case "modern_defaults":
                     return { label, value: "", act: (_d, chosen) => { if (chosen)
-                            setModern({ keys: defaultModernBindings(c) }); } };
+                            setModern(half === "pad" ? { pad: defaultModernPad(c) } : { keys: defaultModernBindings(c) }); } };
                 case "touch":
                     return touchRow;
                 case "mouse":
@@ -591,6 +627,12 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                     return numRow(label, mm.decel, 0, PERCENT_MAX, (v) => setModernMouse({ decel: v }));
                 case "modern_smoothing":
                     return numRow(label, mm.smoothing, 1, c.modern.mouse.smoothMax, (v) => setModernMouse({ smoothing: v }));
+                case "stick_speed": {
+                    const s = c.modern.stickSpeed;
+                    const num: NumberRow = { value: settings.input.modern.stick_speed, min: s.min, max: s.max, step: s.step, show: (v) => `${v} %` };
+                    return { label, value: `${num.value} %`, num, act: (d, ch) => { const v = numberKey(num, d, ch); if (v !== null)
+                            setModern({ stick_speed: v }); } };
+                }
                 case "turn_cap":
                     return { label, value: settings.input.modern.turn_cap,
                         act: () => setModern({ turn_cap: settings.input.modern.turn_cap === "fast" ? "original" : "fast" }) };
@@ -622,6 +664,14 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         change(() => { settings = { ...settings, input: { ...settings.input, modern: { ...settings.input.modern, keys: r.bindings } } }; });
         syncModern();
     }
+    function takeModernPadCapture(code: string): void {
+        const a = modernCapture!;
+        modernCapture = null;
+        const r = rebindModernPad(settings.input.modern.pad, a, code);
+        note = r.unbound.length > 0 ? `${r.unbound.map((u) => MODERN_LABELS[u]).join(", ")}: pad input now unbound.` : "";
+        change(() => { settings = { ...settings, input: { ...settings.input, modern: { ...settings.input.modern, pad: r.bindings } } }; });
+        syncModern();
+    }
     const customStepsRow = (): NumberRow => ({ value: settings.speed.custom_steps, min: c.speed.customMin, max: c.speed.customMax, step: 1 });
     const handSizeRow = (): NumberRow => ({ value: Math.round(settings.video.hd.hand_size * 10), min: HAND_SIZE_MIN_TENTHS, max: HAND_SIZE_MAX_TENTHS, step: 1, show: (v) => `${(v / 10).toFixed(1)}x` });
     const VOICE_MODE_LABELS: Readonly<Record<string, string>> = { classic: "Classic", once: "Once per X seconds", once_per_phrase: "Once per X seconds per phrase" };
@@ -639,7 +689,16 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             changeBindings(r.keys, r.pad);
         }
     }
-    function clearModernRow(a: ModernAction): void {
+    function clearModernRow(a: ModernAction, part: ClearPart = "key"): void {
+        if (part === "pad") {
+            const p = clearModernPad(settings.input.modern.pad, a);
+            if (!p.changed)
+                return;
+            note = "";
+            change(() => { settings = { ...settings, input: { ...settings.input, modern: { ...settings.input.modern, pad: p.bindings } } }; });
+            syncModern();
+            return;
+        }
         const r = clearModernBinding(settings.input.modern.keys, a);
         if (!r.changed)
             return;
@@ -701,7 +760,9 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     function items(page: PageId): Item[] {
         switch (page) {
             case "input":
-                return inputRows().map((r) => ({ label: r.label, value: r.value, num: r.num, keyText: r.keyText, padText: r.padText, clear: r.clear }));
+            case "keyboard":
+            case "gamepad":
+                return inputRows(page).map((r) => ({ label: r.label, value: r.value, num: r.num, clear: r.clear }));
             case "settings":
                 return menu.settingsRows().map((r) => ({ label: r.label, value: "" }));
             case "hd_hud":
@@ -932,7 +993,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         const sel = page === "root" ? menu.cursor : menu.item;
         if (page !== "root") {
             const t = document.createElement("div");
-            t.textContent = [SETTINGS_ROW, ...SETTINGS_ROWS, ...ROWS].find((r) => r.page === page)?.label ?? "";
+            t.textContent = [SETTINGS_ROW, ...SETTINGS_ROWS, ...ROWS, ...INPUT_SUB_PAGES].find((r) => r.page === page)?.label ?? "";
             t.style.fontWeight = "bold";
             panel.appendChild(t);
         }
@@ -972,15 +1033,6 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 const val = document.createElement("span");
                 val.textContent = cells.value;
                 v.append(mark(cells.lower, cells.lowerDim, "lower"), " ", val, " ", mark(cells.raise, cells.raiseDim, "raise"));
-            }
-            else if (r.keyText !== undefined && r.padText !== undefined) {
-                const k = document.createElement("span");
-                k.textContent = r.keyText;
-                k.dataset.part = "key";
-                const pd = document.createElement("span");
-                pd.textContent = r.padText;
-                pd.dataset.part = "pad";
-                v.append(k, "  |  ", pd);
             }
             else if (r.cells) {
                 r.cells.forEach((cell, k) => {
@@ -1023,9 +1075,8 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 if (capture || modernCapture)
                     return;
                 setCursor(page, i);
-                const part = (ev.target instanceof HTMLElement ? ev.target.dataset.part : undefined) === "pad" ? "pad" : "key";
                 note = "";
-                r.clear(part);
+                r.clear();
             });
             panel.appendChild(d);
         });
@@ -1175,8 +1226,8 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     }
     function adjust(page: PageId, index: number, delta: -1 | 1, chosen: boolean): void {
         note = "";
-        if (page === "input") {
-            inputRows()[index]?.act(delta, chosen);
+        if (isInputPage(page)) {
+            inputRows(page)[index]?.act(delta, chosen);
             return;
         }
         if (page === "coop") {
@@ -1487,7 +1538,10 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                     menu.reenter("coop");
                     menu.setItemCount("coop", items("coop").length);
                 }
+                if (isInputPage(e.page))
+                    menu.setItemCount("input", items("input").length);
                 capture = null;
+                modernCapture = null;
                 note = "";
                 render();
                 return;
@@ -1583,6 +1637,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         setMenuOpen(false);
     }
     function hotkey(a: Action): void {
+        TEST_ONLY_APP.trace?.(a);
         if (a === "state_save") {
             void saveSlot(1);
             return;
@@ -1593,6 +1648,25 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         }
         if (a === "pw_save") {
             void savePasswordNow();
+            return;
+        }
+        if (PAGE_KEY_ROWS.includes(a) && TEST_ONLY_APP.fixedKeys336)
+            return;
+        if (a === "renderer") {
+            switchRenderer();
+            return;
+        }
+        if (a === "layout") {
+            switchLayout();
+            return;
+        }
+        if (a === "moment") {
+            saveMoment();
+            return;
+        }
+        if (a === "motion_log") {
+            if (motion !== null)
+                showNotice(motion.save());
             return;
         }
         if (a === "menu" && gameOn() && !menuOpen) {
@@ -1638,16 +1712,17 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         menu.setItemCount("video", items("video").length);
         showNotice(`Layout: ${CAP(settings.video.hd.layout)}${drawnRenderer(settings, webgl2) === "custom" ? "" : " (Custom)"}`);
     }
+    const shownRow = (a: Action): boolean => a !== "motion_log" || motion !== null;
     function onAction(a: Action): void {
         if (menuOpen) {
-            if (a === "fullscreen" || a === "mute" || a === "state_save" || a === "state_load")
+            if (a === "fullscreen" || a === "mute" || a === "state_save" || a === "state_load" || PAGE_KEY_ROWS.includes(a))
                 hotkey(a);
             else if (a === "b" && clearSavedCell())
                 render();
             else
                 menuAction(a);
         }
-        else if (a === "menu" || a === "fullscreen" || a === "mute" || a === "state_save" || a === "state_load" || a === "pw_save")
+        else if (a === "menu" || a === "fullscreen" || a === "mute" || a === "state_save" || a === "state_load" || a === "pw_save" || PAGE_KEY_ROWS.includes(a))
             hotkey(a);
     }
     window.addEventListener("keydown", (ev: KeyboardEvent) => {
@@ -1657,8 +1732,14 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             return;
         if (modernCapture) {
             ev.preventDefault();
-            if (!ev.repeat)
-                takeModernCapture(ev.code);
+            if (!ev.repeat) {
+                if (bindHalf() === "pad") {
+                    modernCapture = null;
+                    render();
+                }
+                else
+                    takeModernCapture(ev.code);
+            }
             return;
         }
         const mi = menuOpen ? null : modernLive();
@@ -1666,13 +1747,13 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             mi.press(ev.code, stepsRunNow());
             ev.preventDefault();
         }
-        if (menuOpen && !capture && isClearKey(ev.code) && menu.page === "input") {
-            const row = items("input")[menu.item];
+        if (menuOpen && !capture && isClearKey(ev.code) && (menu.page === "keyboard" || menu.page === "gamepad")) {
+            const row = items(menu.page)[menu.item];
             if (row?.clear) {
                 ev.preventDefault();
                 if (!ev.repeat) {
                     note = "";
-                    row.clear("key");
+                    row.clear();
                 }
                 return;
             }
@@ -1683,35 +1764,41 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 return;
             const action = capture.action;
             capture = null;
+            if (bindHalf() === "pad") {
+                render();
+                return;
+            }
             if (ev.code === "Escape" && action !== "menu") {
                 render();
                 return;
             }
             const r = rebindKey(settings.input.keys, action, ev.code);
-            note = r.unbound ? `${ACTION_LABELS[r.unbound]} is now unbound.` : "";
+            note = r.unbound && shownRow(r.unbound) ? `${ACTION_LABELS[r.unbound]} is now unbound.` : "";
             changeBindings(r.bindings, settings.input.pad);
             return;
         }
-        if (ev.code === c.keys.renderer) {
-            ev.preventDefault();
-            if (!ev.repeat)
-                switchRenderer();
-            return;
+        if (TEST_ONLY_APP.fixedKeys336) {
+            if (ev.code === c.keys.renderer) {
+                ev.preventDefault();
+                if (!ev.repeat)
+                    switchRenderer();
+                return;
+            }
+            if (ev.code === c.keys.layout) {
+                ev.preventDefault();
+                if (!ev.repeat)
+                    switchLayout();
+                return;
+            }
+            if (ev.code === c.keys.moment) {
+                ev.preventDefault();
+                if (!ev.repeat)
+                    saveMoment();
+                return;
+            }
+            if (motionLogKey(motion, c.keys.motionLog, ev, showNotice))
+                return;
         }
-        if (ev.code === c.keys.layout) {
-            ev.preventDefault();
-            if (!ev.repeat)
-                switchLayout();
-            return;
-        }
-        if (ev.code === c.keys.moment) {
-            ev.preventDefault();
-            if (!ev.repeat)
-                saveMoment();
-            return;
-        }
-        if (motionLogKey(motion, c.keys.motionLog, ev, showNotice))
-            return;
         const before = input.controllerByte();
         const a = input.keyDown(ev.code);
         if (a === null)
@@ -1732,6 +1819,8 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     window.addEventListener("keyup", (ev: KeyboardEvent) => { input.keyUp(ev.code); modernIn?.release(ev.code); });
     window.addEventListener("mousedown", (ev: MouseEvent) => {
         if (modernCapture) {
+            if (bindHalf() === "pad")
+                return;
             ev.preventDefault();
             ev.stopPropagation();
             takeModernCapture(mouseCode(ev.button));
@@ -1746,7 +1835,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     window.addEventListener("mouseup", (ev: MouseEvent) => { modernIn?.release(mouseCode(ev.button)); });
     window.addEventListener("wheel", (ev: WheelEvent) => {
         if (modernCapture) {
-            const w = wheelCode(ev.deltaY);
+            const w = bindHalf() === "pad" ? null : wheelCode(ev.deltaY);
             if (w) {
                 ev.preventDefault();
                 takeModernCapture(w);
@@ -1767,20 +1856,66 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     document.addEventListener("fullscreenchange", () => { game.layout(); if (menuOpen)
         render(); });
     let prevPad: boolean[] = [];
-    const pads = padPoll({ getGamepads: () => (typeof navigator.getGamepads === "function" ? navigator.getGamepads() : []), hasFocus: () => document.hasFocus() }, input);
+    let prevPadInputs = new Set<string>();
+    const pads = padPoll({ getGamepads: () => (typeof navigator.getGamepads === "function" ? navigator.getGamepads() : []), hasFocus: () => document.hasFocus(), device: () => settings.input.pad_device }, input);
+    let padSlot = -1;
+    let deviceShown = "";
     function readGamepad(): void {
         const gp = pads.read();
-        if (!pads.focused)
+        if (!pads.focused) {
             prevPad = [];
+            prevPadInputs = new Set();
+        }
+        if (menuOpen && menu.page === "gamepad" && !pointerHeld) {
+            const t = deviceText();
+            if (t !== deviceShown) {
+                deviceShown = t;
+                render();
+            }
+        }
+        if (!gp) {
+            modernIn?.setPad(null);
+            if (padSlot >= 0) {
+                padSlot = -1;
+                prevPad = [];
+                prevPadInputs = new Set();
+                input.setPad([], []);
+                input.takeEdges();
+            }
+        }
         if (gp) {
             const buttons = gp.buttons;
-            if (capture) {
+            const frame: PadFrame = { buttons: buttons.map((pressed, k) => ({ pressed, value: gp.values[k] ?? 0 })), axes: gp.axes };
+            const padInputs = heldPadInputs(frame, c.pad.stickDeadZone, c.pad.trigger);
+            if (gp.slot !== padSlot) {
+                if (padSlot >= 0) {
+                    prevPad = buttons;
+                    prevPadInputs = padInputs;
+                }
+                padSlot = gp.slot;
+            }
+            if (modernCapture) {
+                if (bindHalf() === "pad") {
+                    const fresh = [...padInputs].find((x) => !prevPadInputs.has(x));
+                    if (fresh !== undefined)
+                        takeModernPadCapture(fresh);
+                }
+                else if (buttons.some((b, k) => b && !prevPad[k])) {
+                    modernCapture = null;
+                    render();
+                }
+            }
+            else if (capture) {
                 const i = buttons.findIndex((b, k) => b && !prevPad[k]);
-                if (i >= 0) {
+                if (i >= 0 && bindHalf() !== "pad") {
+                    capture = null;
+                    render();
+                }
+                else if (i >= 0) {
                     const action = capture.action;
                     capture = null;
                     const r = rebindPad(settings.input.pad, action, i);
-                    note = r.unbound ? `${ACTION_LABELS[r.unbound]} is now unbound.` : "";
+                    note = r.unbound && shownRow(r.unbound) ? `${ACTION_LABELS[r.unbound]} is now unbound.` : "";
                     changeBindings(settings.input.keys, r.bindings);
                 }
             }
@@ -1792,9 +1927,26 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 }
                 input.setPad(buttons, gp.axes);
                 latch |= input.controllerByte() & ~before;
-                for (const e of input.takeEdges())
-                    onAction(e);
+                const edges = input.takeEdges();
+                if (menuOpen && !TEST_ONLY_APP.padMenu338) {
+                    for (const e of edges)
+                        if (!PAD_GAME_BUTTONS.includes(e))
+                            onAction(e);
+                    if (buttons[PAD_MENU_CHOOSE] === true && prevPad[PAD_MENU_CHOOSE] !== true)
+                        onAction("a");
+                    else if (buttons[PAD_MENU_BACK] === true && prevPad[PAD_MENU_BACK] !== true)
+                        onAction("b");
+                }
+                else
+                    for (const e of edges)
+                        onAction(e);
             }
+            const mi = menuOpen || capture || modernCapture ? null : modernLive();
+            if (mi)
+                mi.setPad(frame, stepsRunNow());
+            else
+                modernIn?.setPad(null);
+            prevPadInputs = padInputs;
             prevPad = buttons;
         }
     }

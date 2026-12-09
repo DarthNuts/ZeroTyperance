@@ -1,4 +1,5 @@
 import type { AppConstants } from "./constants.js";
+import { heldPadInputs, isRightStick, isStickCode, stickDeflection, stickTurnShare, type ModernPadBindings, type PadFrame } from "./modern_pad.js";
 export const MODERN_ACTIONS = [
     "forward", "back", "strafeLeft", "strafeRight", "turnLeft", "turnRight", "jump", "crouch", "fire",
     "nextItem", "prevItem", "slot1", "slot2", "slot3", "slot4", "slot5", "pause",
@@ -69,7 +70,16 @@ export interface ModernConfig {
     turnCap: "original" | "fast";
     crouchToggle: boolean;
     turnBacklogSteps?: number | null;
+    pad?: ModernPadConfig | null;
 }
+export interface ModernPadConfig {
+    bindings: ModernPadBindings;
+    stickSpeed: number;
+    stickDeadZone: number;
+    trigger: number;
+    turnDeadZone: number;
+}
+const STICK_TURN_GRAIN = 1e6;
 export const TEST_ONLY = { rule334: false, capPending: false, wholePending: false };
 const PERCENT = 100;
 export class ModernInputState {
@@ -85,18 +95,79 @@ export class ModernInputState {
     private frac = 0;
     private prevTurn = 0;
     private backlogCut = 0;
+    private readonly padHeld = new Set<string>();
+    private padAway = true;
+    private readonly padStale = new Set<string>();
+    private stickTurn = 0;
+    private lastStepAt: number | null = null;
+    private stepGap = 0;
     private startTap = false;
-    constructor(cfg: ModernConfig, caps: ModernCaps) {
-        this.cfg = { bindings: cfg.bindings, mouse: { ...cfg.mouse }, turnCap: cfg.turnCap, crouchToggle: cfg.crouchToggle, turnBacklogSteps: cfg.turnBacklogSteps ?? null };
+    constructor(cfg: ModernConfig, caps: ModernCaps, private readonly now: (() => number) | null = null) {
+        this.cfg = { bindings: cfg.bindings, mouse: { ...cfg.mouse }, turnCap: cfg.turnCap, crouchToggle: cfg.crouchToggle, turnBacklogSteps: cfg.turnBacklogSteps ?? null, pad: cfg.pad ?? null };
         this.caps = caps;
     }
     configure(cfg: ModernConfig): void {
         if (this.cfg.crouchToggle && !cfg.crouchToggle)
             this.crouchOn = false;
-        this.cfg = { bindings: cfg.bindings, mouse: { ...cfg.mouse }, turnCap: cfg.turnCap, crouchToggle: cfg.crouchToggle, turnBacklogSteps: cfg.turnBacklogSteps ?? null };
+        this.cfg = { bindings: cfg.bindings, mouse: { ...cfg.mouse }, turnCap: cfg.turnCap, crouchToggle: cfg.crouchToggle, turnBacklogSteps: cfg.turnBacklogSteps ?? null, pad: cfg.pad ?? null };
+        if (this.cfg.pad === null)
+            this.dropPad();
+    }
+    private padCodeOf(a: ModernAction): string | null {
+        const code = this.cfg.pad?.bindings[a] ?? null;
+        if ((a === "turnLeft" || a === "turnRight") && isRightStick(code))
+            return null;
+        return code;
     }
     private actionsOf(code: string): ModernAction[] {
-        return MODERN_ACTIONS.filter((a) => this.cfg.bindings[a].includes(code));
+        return MODERN_ACTIONS.filter((a) => this.cfg.bindings[a].includes(code) || this.padCodeOf(a) === code);
+    }
+    private isPause(code: string): boolean {
+        return this.cfg.bindings.pause.includes(code) || this.padCodeOf("pause") === code;
+    }
+    private dropPad(): void {
+        for (const code of this.padHeld)
+            this.held.delete(code);
+        this.padHeld.clear();
+        this.padStale.clear();
+        this.padAway = true;
+        this.stickTurn = 0;
+    }
+    setPad(frame: PadFrame | null, stepsRun = true): void {
+        const p = this.cfg.pad;
+        if (frame === null || p === null || p === undefined) {
+            this.dropPad();
+            return;
+        }
+        const now = heldPadInputs(frame, p.stickDeadZone, p.trigger);
+        const back = this.padAway;
+        this.padAway = false;
+        if (back)
+            for (const code of now)
+                if (!isStickCode(code))
+                    this.padStale.add(code);
+        for (const code of this.padStale)
+            if (!now.has(code))
+                this.padStale.delete(code);
+        for (const code of this.padStale)
+            now.delete(code);
+        for (const code of this.padHeld)
+            if (!now.has(code)) {
+                this.padHeld.delete(code);
+                this.release(code);
+            }
+        for (const code of now)
+            if (!this.padHeld.has(code)) {
+                this.padHeld.add(code);
+                this.press(code, stepsRun && !back);
+            }
+        let d = 0;
+        for (const [a, sign] of [["turnRight", 1], ["turnLeft", -1]] as const) {
+            const code = p.bindings[a];
+            if (isRightStick(code))
+                d += sign * stickTurnShare(stickDeflection(code!, frame.axes), p.turnDeadZone);
+        }
+        this.stickTurn = Math.round(((d * this.caps.original * p.stickSpeed) / PERCENT) * STICK_TURN_GRAIN) / STICK_TURN_GRAIN;
     }
     private edge(code: string): void {
         for (const a of this.actionsOf(code)) {
@@ -115,7 +186,7 @@ export class ModernInputState {
             return;
         this.held.add(code);
         if (!stepsRun && !TEST_ONLY.rule334) {
-            if (this.cfg.bindings.pause.includes(code))
+            if (this.isPause(code))
                 this.startTap = true;
             return;
         }
@@ -127,7 +198,8 @@ export class ModernInputState {
         this.startTap = false;
         if (TEST_ONLY.rule334)
             return false;
-        return tap || this.cfg.bindings.pause.some((code) => this.held.has(code));
+        const padPause = this.padCodeOf("pause");
+        return tap || this.cfg.bindings.pause.some((code) => this.held.has(code)) || (padPause !== null && this.held.has(padPause));
     }
     release(code: string): void { this.held.delete(code); }
     wheel(deltaY: number, stepsRun = true): void {
@@ -145,6 +217,10 @@ export class ModernInputState {
         this.held.clear();
         this.latched.clear();
         this.pulses.clear();
+        this.padHeld.clear();
+        this.padStale.clear();
+        this.padAway = true;
+        this.stickTurn = 0;
         this.selectCmd = "none";
         this.counts = 0;
         this.startTap = false;
@@ -160,7 +236,8 @@ export class ModernInputState {
         for (const code of this.cfg.bindings[a])
             if (this.held.has(code) || this.latched.has(code) || this.pulses.has(code))
                 return true;
-        return false;
+        const pad = this.padCodeOf(a);
+        return pad !== null && (this.held.has(pad) || this.latched.has(pad));
     }
     stepInput(v = 0): ModernInput {
         const sign = (p: boolean, n: boolean): -1 | 0 | 1 => (p === n ? 0 : p ? 1 : -1);
@@ -179,10 +256,15 @@ export class ModernInputState {
         this.latched.clear();
         this.pulses.clear();
         this.selectCmd = "none";
+        if (this.now !== null) {
+            const t = this.now();
+            this.stepGap = this.lastStepAt === null ? 0 : t - this.lastStepAt;
+            this.lastStepAt = t;
+        }
         return out;
     }
     private mouseTurn(v: number): number {
-        const plan = this.planMouseTurn(v);
+        const plan = this.planMouseTurn(v, 1);
         this.history = plan.history;
         this.counts = 0;
         this.prevTurn = plan.t;
@@ -191,13 +273,16 @@ export class ModernInputState {
         return plan.given === 0 ? 0 : plan.given;
     }
     pendingMouseTurn(v = 0): number {
-        const p = this.planMouseTurn(v);
+        let share = 0;
+        if (this.now !== null && this.lastStepAt !== null && this.stepGap > 0)
+            share = Math.min(1, Math.max(0, (this.now() - this.lastStepAt) / this.stepGap));
+        const p = this.planMouseTurn(v, share);
         const g = TEST_ONLY.capPending ? p.given : TEST_ONLY.wholePending ? Math.trunc(p.total) : p.total;
         return g === 0 ? 0 : g;
     }
     get backlogDiscarded(): number { return this.backlogCut; }
     get mouseTurnMax(): number { return this.caps.mouseTurnMax; }
-    private planMouseTurn(v: number): {
+    private planMouseTurn(v: number, stickShare: number): {
         history: number[];
         t: number;
         total: number;
@@ -220,7 +305,7 @@ export class ModernInputState {
             if (this.prevTurn !== 0 && Math.abs(t) < Math.abs(floor) && t * this.prevTurn >= 0)
                 t = floor;
         }
-        let total = t + this.frac;
+        let total = t + this.stickTurn * stickShare + this.frac;
         const cap = this.cfg.turnCap === "original" ? this.caps.original : this.caps.fast;
         let cut = 0;
         const steps = this.cfg.turnBacklogSteps;

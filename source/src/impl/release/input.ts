@@ -1,13 +1,14 @@
 import { PAD_BIT } from "../tick/constants.js";
 import type { AppConstants } from "./constants.js";
-export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "c" | "start" | "a_up" | "a_down" | "a_left" | "a_right" | "menu" | "fullscreen" | "mute" | "state_save" | "state_load" | "pw_save";
+export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "c" | "start" | "a_up" | "a_down" | "a_left" | "a_right" | "menu" | "fullscreen" | "mute" | "state_save" | "state_load" | "pw_save" | "renderer" | "layout" | "moment" | "motion_log";
 export type KeyBindings = Record<Action, string | null>;
 export type PadBindings = Record<Action, number | null>;
 export const ACTIONS: readonly Action[] = [
     "up", "down", "left", "right", "a", "b", "c", "start", "a_up", "a_down", "a_left", "a_right", "menu", "fullscreen", "mute",
-    "state_save", "state_load", "pw_save",
+    "state_save", "state_load", "pw_save", "renderer", "layout", "moment", "motion_log",
 ];
-export const HOTKEYS: readonly Action[] = ["menu", "fullscreen", "mute", "state_save", "state_load", "pw_save"];
+export const HOTKEYS: readonly Action[] = ["menu", "fullscreen", "mute", "state_save", "state_load", "pw_save", "renderer", "layout", "moment", "motion_log"];
+export const MOTION_LOG_ACTION: Action = "motion_log";
 const STICK_X = 0;
 const STICK_Y = 1;
 export function defaultKeyBindings(c: AppConstants): KeyBindings {
@@ -19,6 +20,7 @@ export function defaultKeyBindings(c: AppConstants): KeyBindings {
         menu: t.menu, fullscreen: t.fullscreen, mute: t.mute,
         state_save: t.stateSave, state_load: t.stateLoad,
         pw_save: t.savePassword,
+        renderer: t.renderer, layout: t.layout, moment: t.moment, motion_log: t.motionLog,
     };
 }
 export function defaultPadBindings(c: AppConstants): PadBindings {
@@ -29,6 +31,7 @@ export function defaultPadBindings(c: AppConstants): PadBindings {
         a_up: null, a_down: null, a_left: null, a_right: null,
         menu: p.menu, fullscreen: null, mute: null,
         state_save: null, state_load: null, pw_save: null,
+        renderer: null, layout: null, moment: null, motion_log: null,
     };
 }
 function rebind<T extends string | number>(b: Record<Action, T | null>, action: Action, v: T): {
@@ -65,7 +68,7 @@ const BITS: Readonly<Record<Action, number>> = (() => {
         up: bit(PAD_BIT.UP), down: bit(PAD_BIT.DOWN), left: bit(PAD_BIT.LEFT), right: bit(PAD_BIT.RIGHT),
         a, b: bit(PAD_BIT.B), c: bit(PAD_BIT.C), start: bit(PAD_BIT.START),
         a_up: a | bit(PAD_BIT.UP), a_down: a | bit(PAD_BIT.DOWN), a_left: a | bit(PAD_BIT.LEFT), a_right: a | bit(PAD_BIT.RIGHT),
-        menu: 0, fullscreen: 0, mute: 0, state_save: 0, state_load: 0, pw_save: 0,
+        menu: 0, fullscreen: 0, mute: 0, state_save: 0, state_load: 0, pw_save: 0, renderer: 0, layout: 0, moment: 0, motion_log: 0,
     };
 })();
 export class InputState {

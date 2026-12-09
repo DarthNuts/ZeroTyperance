@@ -97,15 +97,15 @@
   },
   {
    "id": "APP.PAD.A",
-   "value": 0
+   "value": 2
   },
   {
    "id": "APP.PAD.B",
-   "value": 1
+   "value": 0
   },
   {
    "id": "APP.PAD.C",
-   "value": 2
+   "value": 1
   },
   {
    "id": "APP.PAD.START",
@@ -368,6 +368,98 @@
    ]
   },
   {
+   "id": "APP.MODERN.PAD.FORWARD",
+   "value": "LeftStickUp"
+  },
+  {
+   "id": "APP.MODERN.PAD.BACK",
+   "value": "LeftStickDown"
+  },
+  {
+   "id": "APP.MODERN.PAD.STRAFE_LEFT",
+   "value": "LeftStickLeft"
+  },
+  {
+   "id": "APP.MODERN.PAD.STRAFE_RIGHT",
+   "value": "LeftStickRight"
+  },
+  {
+   "id": "APP.MODERN.PAD.TURN_LEFT",
+   "value": "RightStickLeft"
+  },
+  {
+   "id": "APP.MODERN.PAD.TURN_RIGHT",
+   "value": "RightStickRight"
+  },
+  {
+   "id": "APP.MODERN.PAD.JUMP",
+   "value": "Pad0"
+  },
+  {
+   "id": "APP.MODERN.PAD.CROUCH",
+   "value": "Pad1"
+  },
+  {
+   "id": "APP.MODERN.PAD.FIRE",
+   "value": "Pad7"
+  },
+  {
+   "id": "APP.MODERN.PAD.NEXT",
+   "value": "Pad5"
+  },
+  {
+   "id": "APP.MODERN.PAD.PREV",
+   "value": "Pad4"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT1",
+   "value": "Pad12"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT2",
+   "value": "Pad14"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT3",
+   "value": "Pad3"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT4",
+   "value": "Pad15"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT5",
+   "value": "Pad13"
+  },
+  {
+   "id": "APP.MODERN.PAD.PAUSE",
+   "value": "Pad9"
+  },
+  {
+   "id": "APP.MODERN.PAD.TURN_DEADZONE",
+   "value": 0.2
+  },
+  {
+   "id": "APP.PAD.TRIGGER",
+   "value": 0.5
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.DEFAULT",
+   "value": 100
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.MIN",
+   "value": 25
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.MAX",
+   "value": 400
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.STEP",
+   "value": 25
+  },
+  {
    "id": "APP.MODERN.MOUSE.SENS_MIN",
    "value": 1
   },
@@ -411,7 +503,7 @@
   },
   {
    "id": "APP.VERSION",
-   "value": "0.3.3"
+   "value": "0.3.4"
   }
  ]
 }

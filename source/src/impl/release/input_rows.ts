@@ -1,7 +1,7 @@
 import type { Action, KeyBindings, PadBindings } from "./input.js";
 import type { ModernAction, ModernBindings } from "./modern_input.js";
 export type InputScheme = "original" | "modern";
-export type InputRowKind = "controls" | "binding" | "defaults" | "modern_binding" | "modern_defaults" | "touch" | "mouse" | "mouse_sensitivity" | "modern_sensitivity" | "modern_accel" | "modern_decel" | "modern_smoothing" | "turn_cap" | "selection" | "crouch_toggle" | "turn_backlog" | "raw_mouse";
+export type InputRowKind = "controls" | "keyboard_page" | "gamepad_page" | "device" | "binding" | "defaults" | "modern_binding" | "modern_defaults" | "touch" | "mouse" | "mouse_sensitivity" | "modern_sensitivity" | "modern_accel" | "modern_decel" | "modern_smoothing" | "turn_cap" | "selection" | "crouch_toggle" | "turn_backlog" | "raw_mouse" | "stick_speed";
 export const turnBacklogText = (v: "steps6" | "unlimited"): string => (v === "steps6" ? "6 steps" : "No limit");
 export interface InputRowDesc {
     kind: InputRowKind;
@@ -15,32 +15,52 @@ export interface InputRowsSpec {
     modernActions: readonly string[];
     labels: Readonly<Record<string, string>>;
     modernLabels: Readonly<Record<string, string>>;
+    motionLog?: boolean;
 }
+export const MOTION_LOG_ROW = "motion_log";
 export const ORIGINAL_PREFIX = "Original: ";
+export type InputPage = "input" | "keyboard" | "gamepad";
+export function bindingRowLayout(s: InputRowsSpec): InputRowDesc[] {
+    const bind = (a: string, prefix = ""): InputRowDesc => ({ kind: "binding", action: a, label: prefix + s.labels[a]! });
+    const actions = s.motionLog === true ? s.actions : s.actions.filter((a) => a !== MOTION_LOG_ROW);
+    if (s.scheme === "original")
+        return [...actions.map((a) => bind(a)), { kind: "defaults", label: "Defaults" }];
+    const pageKeys = actions.filter((a) => s.hotkeys.includes(a));
+    const original = actions.filter((a) => !s.hotkeys.includes(a));
+    return [
+        ...s.modernActions.map((a): InputRowDesc => ({ kind: "modern_binding", action: a, label: s.modernLabels[a]! })),
+        { kind: "modern_defaults", label: "Defaults" },
+        ...pageKeys.map((a) => bind(a)),
+        ...original.map((a) => bind(a, ORIGINAL_PREFIX)),
+        { kind: "defaults", label: "Original and page key defaults" },
+    ];
+}
+export const keyboardRowLayout = (s: InputRowsSpec): InputRowDesc[] => bindingRowLayout(s);
+export function gamepadRowLayout(s: InputRowsSpec): InputRowDesc[] {
+    return [
+        { kind: "device", label: "Device" },
+        ...bindingRowLayout(s),
+        ...(s.scheme === "modern" ? [{ kind: "stick_speed", label: "Stick turn speed" } as InputRowDesc] : []),
+    ];
+}
+export const pageRowLayout = (page: InputPage, s: InputRowsSpec): InputRowDesc[] => page === "keyboard" ? keyboardRowLayout(s) : page === "gamepad" ? gamepadRowLayout(s) : inputRowLayout(s);
 export function inputRowLayout(s: InputRowsSpec): InputRowDesc[] {
     const controls: InputRowDesc = { kind: "controls", label: "Controls" };
     const touch: InputRowDesc = { kind: "touch", label: "Touch controls" };
-    const bind = (a: string, prefix = ""): InputRowDesc => ({ kind: "binding", action: a, label: prefix + s.labels[a]! });
+    const pages: InputRowDesc[] = [{ kind: "keyboard_page", label: "Keyboard" }, { kind: "gamepad_page", label: "Gamepad" }];
     if (s.scheme === "original") {
         return [
             controls,
-            ...s.actions.map((a) => bind(a)),
-            { kind: "defaults", label: "Defaults" },
+            ...pages,
             touch,
             { kind: "mouse", label: "Mouse" },
             { kind: "mouse_sensitivity", label: "Mouse sensitivity" },
             { kind: "raw_mouse", label: "Raw mouse" },
         ];
     }
-    const pageKeys = s.actions.filter((a) => s.hotkeys.includes(a));
-    const original = s.actions.filter((a) => !s.hotkeys.includes(a));
     return [
         controls,
-        ...s.modernActions.map((a): InputRowDesc => ({ kind: "modern_binding", action: a, label: s.modernLabels[a]! })),
-        { kind: "modern_defaults", label: "Defaults" },
-        ...pageKeys.map((a) => bind(a)),
-        ...original.map((a) => bind(a, ORIGINAL_PREFIX)),
-        { kind: "defaults", label: "Original and page key defaults" },
+        ...pages,
         { kind: "modern_sensitivity", label: "Mouse sensitivity" },
         { kind: "modern_accel", label: "Mouse acceleration" },
         { kind: "modern_decel", label: "Mouse deceleration" },
@@ -74,6 +94,14 @@ export function clearBinding(keys: KeyBindings, pad: PadBindings, action: Action
     if (keys[action] === null)
         return { keys, pad, note: null, changed: false };
     return { keys: { ...keys, [action]: null }, pad, note: null, changed: true };
+}
+export function clearModernPad<T extends Record<string, string | null>>(b: T, action: keyof T): {
+    bindings: T;
+    changed: boolean;
+} {
+    if (b[action] === null)
+        return { bindings: b, changed: false };
+    return { bindings: { ...b, [action]: null }, changed: true };
 }
 export function clearModernBinding(b: ModernBindings, action: ModernAction): {
     bindings: ModernBindings;
