@@ -65,6 +65,8 @@ export class GameHost {
     }
     get running(): boolean { return this.started; }
     get levelPlays(): boolean { return this.started && (this.host.levelPlays?.() ?? false); }
+    get levelSteps(): boolean { return this.started && (this.host.levelSteps?.() ?? false); }
+    get pauseOpen(): boolean { return this.started && (this.host.pauseOpen?.() ?? false); }
     get isPaused(): boolean { return this.paused; }
     get canvasElement(): HTMLCanvasElement | null { return this.canvas; }
     async start(): Promise<void> {

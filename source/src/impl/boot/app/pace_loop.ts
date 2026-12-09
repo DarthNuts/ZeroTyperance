@@ -261,6 +261,12 @@ function loopFrameBody(clock: LoopClock, h: LoopHooks, now: number, w: Watch | n
     clock.lastNow = now;
     return "free";
 }
+export function levelStepsOf(phase: string, newGame: {
+    readonly stage: string;
+    readonly k: number;
+} | null): boolean {
+    return phase === "newgame" && newGame !== null && newGame.stage === "play" && newGame.k > 0;
+}
 export function levelWaitOf(phase: string, newGame: {
     readonly stage: string;
     readonly pendingWait: number;

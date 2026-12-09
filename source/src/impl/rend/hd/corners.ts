@@ -273,6 +273,30 @@ export function fillElement(rgba: Uint8ClampedArray, W: number, H: number, e: Co
                 }
         }
 }
+export function mapScale(layout: CornersLayout, W: number, H: number, mapSize: number): number {
+    const e = layout.elements.find((x) => x.id === "scanner")!;
+    return Math.min(layout.s * mapSize, (W - 2 * layout.m) / e.fw, (H - 2 * layout.m) / e.fh);
+}
+export function fillMap(rgba: Uint8ClampedArray, W: number, H: number, e: CornersElement, sm: number, el: ElementPixels, rgb: ArrayLike<number>, opacity: number): void {
+    if (opacity <= 0 || sm <= 0)
+        return;
+    const { fw, fh } = e;
+    const a = Math.round((Math.min(100, opacity) / 100) * 255);
+    const x1 = Math.min(W, Math.ceil(e.at.x + fw * sm));
+    const y1 = Math.min(H, Math.ceil(e.at.y + fh * sm));
+    for (let Y = Math.max(0, e.at.y); Y < y1; Y++) {
+        const y = Math.floor((Y + 0.5 - e.at.y) / sm);
+        if (y < 0 || y >= fh)
+            continue;
+        for (let X = Math.max(0, e.at.x); X < x1; X++) {
+            const x = Math.floor((X + 0.5 - e.at.x) / sm);
+            if (x < 0 || x >= fw || !el.mask[y * fw + x])
+                continue;
+            const idx = el.px[y * fw + x]!;
+            over(rgba, (Y * W + X) * 4, Math.round(rgb[3 * idx]!), Math.round(rgb[3 * idx + 1]!), Math.round(rgb[3 * idx + 2]!), a);
+        }
+    }
+}
 export interface HandMap {
     readonly sh: number;
     readonly ox: number;
@@ -386,7 +410,10 @@ export interface CornersInput {
     readonly shotShift?: number;
     readonly filter: "sharp" | "smooth";
     readonly handScale?: number;
+    readonly mapSize?: number;
+    readonly mapOpacity?: number;
 }
+export const TEST_ONLY_CORNERS = { map032: false };
 export interface CornersOverlay {
     readonly rgba: Uint8ClampedArray;
     readonly layout: CornersLayout;
@@ -417,7 +444,13 @@ export function composeCornersOverlay(p: CornersInput): CornersOverlay {
     const hm = handMap(W, H, C, p.handScale ?? 1);
     const hand = drawLayer(rgba, W, H, p.hand, (x, y) => handToArea(hm, p.geometry, p.viewRows, x, y), (sx, sy) => areaToHand(hm, p.geometry, p.viewRows, sx, sy), smooth, pal);
     const layout = cornersLayout(W, H, C);
-    for (const e of layout.elements)
-        fillElement(rgba, W, H, e, layout.s, buildElement(e.id, p.screen, C), pal);
+    const mapSize = p.mapSize ?? 1;
+    const mapOpacity = p.mapOpacity ?? 100;
+    for (const e of layout.elements) {
+        if (e.id === "scanner" && (mapSize !== 1 || mapOpacity !== 100) && !TEST_ONLY_CORNERS.map032)
+            fillMap(rgba, W, H, e, mapScale(layout, W, H, mapSize), buildElement(e.id, p.screen, C), pal, mapOpacity);
+        else
+            fillElement(rgba, W, H, e, layout.s, buildElement(e.id, p.screen, C), pal);
+    }
     return { rgba, layout, drawn: { glow, hand, damage: dg !== null, shot } };
 }

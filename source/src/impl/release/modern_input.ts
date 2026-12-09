@@ -70,7 +70,7 @@ export interface ModernConfig {
     crouchToggle: boolean;
     turnBacklogSteps?: number | null;
 }
-export const TEST_ONLY = { capPending: false, wholePending: false };
+export const TEST_ONLY = { rule334: false, capPending: false, wholePending: false };
 const PERCENT = 100;
 export class ModernInputState {
     private cfg: ModernConfig;
@@ -85,6 +85,7 @@ export class ModernInputState {
     private frac = 0;
     private prevTurn = 0;
     private backlogCut = 0;
+    private startTap = false;
     constructor(cfg: ModernConfig, caps: ModernCaps) {
         this.cfg = { bindings: cfg.bindings, mouse: { ...cfg.mouse }, turnCap: cfg.turnCap, crouchToggle: cfg.crouchToggle, turnBacklogSteps: cfg.turnBacklogSteps ?? null };
         this.caps = caps;
@@ -109,17 +110,31 @@ export class ModernInputState {
                 this.selectCmd = Number(a.slice("slot".length)) as ModernSelect;
         }
     }
-    press(code: string): void {
+    press(code: string, stepsRun = true): void {
         if (this.held.has(code))
             return;
         this.held.add(code);
+        if (!stepsRun && !TEST_ONLY.rule334) {
+            if (this.cfg.bindings.pause.includes(code))
+                this.startTap = true;
+            return;
+        }
         this.latched.add(code);
         this.edge(code);
     }
+    screenStart(): boolean {
+        const tap = this.startTap;
+        this.startTap = false;
+        if (TEST_ONLY.rule334)
+            return false;
+        return tap || this.cfg.bindings.pause.some((code) => this.held.has(code));
+    }
     release(code: string): void { this.held.delete(code); }
-    wheel(deltaY: number): void {
+    wheel(deltaY: number, stepsRun = true): void {
         const code = wheelCode(deltaY);
         if (code === null)
+            return;
+        if (!stepsRun && !TEST_ONLY.rule334)
             return;
         this.pulses.add(code);
         this.edge(code);
@@ -132,6 +147,7 @@ export class ModernInputState {
         this.pulses.clear();
         this.selectCmd = "none";
         this.counts = 0;
+        this.startTap = false;
     }
     reset(): void {
         this.releaseAll();

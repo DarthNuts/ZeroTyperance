@@ -69,7 +69,7 @@ import type { SeatRules } from "../../tick/seats.js";
 import type { CoreControl, DebugPart, Phase } from "./debug_hooks.js";
 import { IntroGate, introStep } from "./intro_gate.js";
 import type { IntroHooks, IntroMode } from "./intro_gate.js";
-import { levelWaitOf, loopFrame, resetLoopClock } from "./pace_loop.js";
+import { levelStepsOf, levelWaitOf, loopFrame, resetLoopClock } from "./pace_loop.js";
 import type { LoopClock, LoopHooks } from "./pace_loop.js";
 export function startCore(makeDebug?: (c: CoreControl) => DebugPart): void {
     const host = getHost();
@@ -947,6 +947,10 @@ export function startCore(makeDebug?: (c: CoreControl) => DebugPart): void {
             tickMs: TICK_MS,
             maxCatchUp: MAX_CATCH_UP,
         };
+        if (host) {
+            host.levelSteps = () => levelStepsOf(phase, newGame);
+            host.pauseOpen = () => phase === "newgame" && newGame !== null && newGame.stage === "pause";
+        }
         if (host)
             host.levelPlays = () => levelWait() !== null;
         function loop(now: number): void {

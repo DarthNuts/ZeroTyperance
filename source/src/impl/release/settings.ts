@@ -45,6 +45,30 @@ export function handSizeOf(v: unknown, d: number): number {
         return d;
     return Math.min(HAND_SIZE_MAX_TENTHS, Math.max(HAND_SIZE_MIN_TENTHS, Math.round(v * TENTHS))) / TENTHS;
 }
+export const MAP_SIZE_DEFAULT = 1;
+export const MAP_OPACITY_DEFAULT = 100;
+export const MAP_OPACITY_MAX = 100;
+export const MAP_OPACITY_STEP = 5;
+const GRID_EPS = 1e-9;
+export function mapSizeOf(v: unknown): number {
+    if (typeof v !== "number" || !Number.isFinite(v))
+        return MAP_SIZE_DEFAULT;
+    const t = Math.round(v * TENTHS);
+    if (Math.abs(v * TENTHS - t) > GRID_EPS || t < HAND_SIZE_MIN_TENTHS || t > HAND_SIZE_MAX_TENTHS)
+        return MAP_SIZE_DEFAULT;
+    return t / TENTHS;
+}
+export function mapOpacityOf(v: unknown): number {
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > MAP_OPACITY_MAX || v % MAP_OPACITY_STEP !== 0)
+        return MAP_OPACITY_DEFAULT;
+    return v;
+}
+export function stepMapSize(cur: number, delta: number): number {
+    return Math.min(HAND_SIZE_MAX_TENTHS, Math.max(HAND_SIZE_MIN_TENTHS, Math.round(cur * TENTHS) + delta)) / TENTHS;
+}
+export function stepMapOpacity(cur: number, delta: number): number {
+    return Math.min(MAP_OPACITY_MAX, Math.max(0, cur + delta * MAP_OPACITY_STEP));
+}
 export function stepHandSize(cur: number, delta: number): number {
     return handSizeOf((Math.round(cur * TENTHS) + delta) / TENTHS, cur);
 }
@@ -72,6 +96,8 @@ export interface HdSettings {
     markers: HdMarkers;
     hand_size: HdHandSize;
     frame_limit: HdFrameLimit;
+    map_size: number;
+    map_opacity: number;
 }
 export interface Settings {
     version: number;
@@ -171,7 +197,7 @@ function normalizeModern(v: unknown, c: AppConstants, d: ModernSettings): Modern
     };
 }
 export function defaultHdSettings(): HdSettings {
-    return { layout: "corners", fov: "auto", resolution: "native", smooth_motion: true, smooth_shading: true, texture_filter: "sharp", loot: true, markers: "transparent", hand_size: 2, frame_limit: "display" };
+    return { layout: "corners", fov: "auto", resolution: "native", smooth_motion: true, smooth_shading: true, texture_filter: "sharp", loot: true, markers: "transparent", hand_size: 2, frame_limit: "display", map_size: MAP_SIZE_DEFAULT, map_opacity: MAP_OPACITY_DEFAULT };
 }
 function fovOf(v: unknown, range: FovRange | undefined, d: "auto" | number): "auto" | number {
     if (v === "auto")
@@ -195,6 +221,8 @@ function normalizeHd(v: unknown, range: FovRange | undefined, d: HdSettings): Hd
         markers: oneOf(h.markers, HD_MARKERS, d.markers),
         hand_size: handSizeOf(h.hand_size, d.hand_size),
         frame_limit: HD_FRAME_LIMITS.includes(h.frame_limit as HdFrameLimit) ? (h.frame_limit as HdFrameLimit) : d.frame_limit,
+        map_size: mapSizeOf(h.map_size),
+        map_opacity: mapOpacityOf(h.map_opacity),
     };
 }
 export function defaultSettings(c: AppConstants): Settings {
@@ -373,6 +401,8 @@ export interface HdDrawSettings {
     markers: HdMarkers;
     hand_size: HdHandSize;
     frame_limit: HdFrameLimit;
+    map_size: number;
+    map_opacity: number;
     params: {
         fov: "auto" | number;
         smooth: boolean;
@@ -381,14 +411,22 @@ export interface HdDrawSettings {
 }
 export function hdDrawSettings(s: Settings): HdDrawSettings {
     const h = s.video.hd;
-    return { resolution: h.resolution, layout: h.layout, smooth_motion: h.smooth_motion, loot: h.loot, markers: h.markers, hand_size: h.hand_size, frame_limit: h.frame_limit, params: { fov: h.fov, smooth: h.smooth_shading, filter: h.texture_filter } };
+    return { resolution: h.resolution, layout: h.layout, smooth_motion: h.smooth_motion, loot: h.loot, markers: h.markers, hand_size: h.hand_size, frame_limit: h.frame_limit, map_size: h.map_size, map_opacity: h.map_opacity, params: { fov: h.fov, smooth: h.smooth_shading, filter: h.texture_filter } };
 }
-export type VideoRowId = "scale" | "filter" | "keep_aspect" | "renderer" | "hd_layout" | "hd_hand_size" | "hd_fov" | "hd_resolution" | "hd_smooth_motion" | "hd_frame_limit" | "hd_smooth_shading" | "hd_texture_filter" | "hd_loot" | "hd_markers" | "fullscreen" | "show_ping";
+export type VideoRowId = "scale" | "filter" | "keep_aspect" | "renderer" | "hd_fov" | "hd_resolution" | "hd_smooth_motion" | "hd_frame_limit" | "hd_smooth_shading" | "hd_texture_filter" | "hd_loot" | "hd_markers" | "fullscreen" | "show_ping";
 export type GameplayRowId = "speed" | "custom_steps" | "intro" | "fix990" | "setup";
 export const GAMEPLAY_ROW_IDS: readonly GameplayRowId[] = ["speed", "custom_steps", "intro", "fix990", "setup"];
-export const HD_ROW_IDS: readonly VideoRowId[] = ["hd_layout", "hd_hand_size", "hd_fov", "hd_resolution", "hd_smooth_motion", "hd_frame_limit", "hd_smooth_shading", "hd_texture_filter", "hd_loot", "hd_markers"];
+export type HudRowId = "hd_layout" | "hd_hand_size" | "hd_map_size" | "hd_map_opacity";
+export const HUD_ROW_IDS: readonly HudRowId[] = ["hd_layout", "hd_hand_size", "hd_map_size", "hd_map_opacity"];
+export function hudRowIds(s: Settings): HudRowId[] {
+    return HUD_ROW_IDS.filter((id) => id === "hd_layout" || s.video.hd.layout === "corners");
+}
+export function hudPageShown(s: Settings, webgl2Available: boolean): boolean {
+    return drawnRenderer(s, webgl2Available) === "custom";
+}
+export const HD_ROW_IDS: readonly VideoRowId[] = ["hd_fov", "hd_resolution", "hd_smooth_motion", "hd_frame_limit", "hd_smooth_shading", "hd_texture_filter", "hd_loot", "hd_markers"];
 export function videoRowIds(s: Settings, webgl2Available: boolean): VideoRowId[] {
-    const shown = (id: VideoRowId): boolean => (id !== "hd_hand_size" || s.video.hd.layout === "corners") && (id !== "hd_frame_limit" || s.video.hd.smooth_motion);
+    const shown = (id: VideoRowId): boolean => id !== "hd_frame_limit" || s.video.hd.smooth_motion;
     const hd = drawnRenderer(s, webgl2Available) === "custom" ? HD_ROW_IDS.filter(shown) : [];
     return ["scale", "filter", "keep_aspect", "renderer", ...hd, "fullscreen", "show_ping"];
 }
@@ -427,13 +465,15 @@ export function cycle<T>(list: readonly T[], cur: T, delta: number): T {
     const at = Math.max(0, list.indexOf(cur));
     return list[(at + delta + list.length) % list.length]!;
 }
-export function adjustHdRow(s: Settings, id: VideoRowId, delta: number, range: FovRange | undefined): Settings {
+export function adjustHdRow(s: Settings, id: VideoRowId | HudRowId, delta: number, range: FovRange | undefined): Settings {
     const v = s.video, h = v.hd;
     const set = (hd: Partial<HdSettings>): Settings => ({ ...s, video: { ...v, hd: { ...h, ...hd } } });
     switch (id) {
         case "renderer": return withRendererChoice(s, cycle(RENDERER_CHOICES, rendererChoice(s), delta));
         case "hd_layout": return set({ layout: cycle(HD_LAYOUTS, h.layout, delta) });
         case "hd_hand_size": return set({ hand_size: stepHandSize(h.hand_size, delta) });
+        case "hd_map_size": return set({ map_size: stepMapSize(h.map_size, delta) });
+        case "hd_map_opacity": return set({ map_opacity: stepMapOpacity(h.map_opacity, delta) });
         case "hd_frame_limit": return set({ frame_limit: cycle(HD_FRAME_LIMITS, h.frame_limit, delta) });
         case "hd_fov": return range ? set({ fov: cycle(fovChoices(range), h.fov, delta) }) : s;
         case "hd_resolution": return set({ resolution: cycle(HD_RESOLUTIONS, h.resolution, delta) });

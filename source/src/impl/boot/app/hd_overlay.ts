@@ -45,6 +45,8 @@ export interface HdViewOptions {
     readonly loot?: boolean;
     readonly markers?: MarkerMode;
     readonly handSize?: number | "normal" | "double";
+    readonly mapSize?: number;
+    readonly mapOpacity?: number;
     readonly frameLimit?: "display" | 60 | 30;
 }
 const FRAME_PX_PER_COLUMN = 2;
@@ -120,6 +122,7 @@ interface FrameCtx {
     };
     readonly bb: BillboardEnv;
     readonly R: TickEnv["R"];
+    readonly trig: TickEnv["view"];
 }
 export function hdWanted(sw: HdSwitch | null, rows: HostHd | null): boolean {
     return sw !== null || (rows !== null && rows.renderer === "custom");
@@ -139,7 +142,7 @@ export function hdDrive(overlay: {
 export function viewOptionsOf(rows: HostHd & {
     readonly markers?: MarkerMode;
 }, C: HdConstants): HdViewOptions {
-    return { layout: rows.layout, resolution: rows.resolution, params: { ...rows.params, vertical: hdDefaults(C).vertical }, smoothMotion: rows.smooth_motion, loot: rows.loot ?? true, markers: rows.markers ?? "show", handSize: rows.hand_size ?? HAND_DOUBLE, frameLimit: rows.frame_limit ?? "display" };
+    return { layout: rows.layout, resolution: rows.resolution, params: { ...rows.params, vertical: hdDefaults(C).vertical }, smoothMotion: rows.smooth_motion, loot: rows.loot ?? true, markers: rows.markers ?? "show", handSize: rows.hand_size ?? HAND_DOUBLE, mapSize: rows.map_size ?? 1, mapOpacity: rows.map_opacity ?? 100, frameLimit: rows.frame_limit ?? "display" };
 }
 export function hdCanvasCss(kind: "gl" | "cpu" | "sprites"): string {
     return `position:fixed;pointer-events:none;z-index:${kind === "sprites" ? 6 : 5};display:none;image-rendering:pixelated`;
@@ -476,6 +479,8 @@ export class HdOverlay {
             shotShift,
             filter: params.filter,
             handScale: handScaleOf(this.options?.handSize),
+            mapSize: this.options?.mapSize ?? 1,
+            mapOpacity: this.options?.mapOpacity ?? 100,
         });
         const c = this.canvasFor("sprites");
         if (c.width !== at.devW || c.height !== at.devH) {
@@ -534,7 +539,7 @@ export class HdOverlay {
             if (this.bbEnv?.assets !== env.spriteAssets || this.bbEnv.R !== env.R || this.bbEnv.SC !== env.SPR)
                 this.bbEnv = { R: env.R, SC: env.SPR, assets: env.spriteAssets };
             const smooth = this.smoothMotion && this.feed !== null;
-            this.frameCtx = { seat, own: o.own ?? seat === 0, coop: o.coop === true, st, screen, params, area, wantGl, wantCpu, both, at, bb: this.bbEnv, R: env.R };
+            this.frameCtx = { seat, own: o.own ?? seat === 0, coop: o.coop === true, st, screen, params, area, wantGl, wantCpu, both, at, bb: this.bbEnv, R: env.R, trig: env.view };
             if (!smooth || this.raf === 0)
                 this.drawFrame(performance.now(), false);
             if (smooth)
@@ -618,7 +623,7 @@ export class HdOverlay {
             smoothMotion: smooth,
             modernPending: smooth && c.own ? this.feed!.modernTurn(this.keep.sessionStepOf(newest)) : null,
             ease: smooth && c.coop && easeStep ? this.ease : null,
-        }, this.C, c.R);
+        }, this.C, c.R, c.trig);
         if (planned === null)
             return this.hide();
         const b = baseSnapshot(kept);

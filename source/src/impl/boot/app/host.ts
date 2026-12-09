@@ -114,6 +114,8 @@ export interface HostHd {
     readonly smooth_motion: boolean;
     readonly loot?: boolean;
     readonly hand_size?: number | "normal" | "double";
+    readonly map_size?: number;
+    readonly map_opacity?: number;
     readonly frame_limit?: "display" | 60 | 30;
     readonly params: {
         readonly fov: "auto" | number;
@@ -125,6 +127,8 @@ export interface AppHost {
     hd?: () => HostHd;
     modernTurn?: (newestSessionStep: number | null, onePlayerPlays: boolean) => number | null;
     levelPlays?: () => boolean;
+    levelSteps?: () => boolean;
+    pauseOpen?: () => boolean;
     stepMs?: (paced: boolean) => number;
     paceMs?: (pace: {
         readonly num: number;

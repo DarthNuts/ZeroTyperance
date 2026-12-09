@@ -1,17 +1,23 @@
-export type PageId = "root" | "gameplay" | "password" | "coop" | "states" | "input" | "video" | "sound" | "cheats" | "about";
+export type PageId = "root" | "settings" | "gameplay" | "password" | "coop" | "states" | "input" | "video" | "sound" | "hd_hud" | "cheats" | "about";
 export type MenuKey = "up" | "down" | "left" | "right" | "choose" | "back";
 export interface RowDef {
     readonly page: Exclude<PageId, "root">;
     readonly label: string;
 }
 export const GAMEPLAY_ROW: RowDef = { page: "gameplay", label: "Gameplay" };
+export const SETTINGS_ROW: RowDef = { page: "settings", label: "Settings" };
+export const HD_HUD_ROW: RowDef = { page: "hd_hud", label: "HD Mode HUD" };
+export const SETTINGS_ROWS: readonly RowDef[] = [
+    GAMEPLAY_ROW,
+    { page: "input", label: "Input" },
+    { page: "video", label: "Video" },
+    { page: "sound", label: "Sound" },
+    HD_HUD_ROW,
+];
 export const ROWS: readonly RowDef[] = [
     { page: "password", label: "Password" },
     { page: "coop", label: "Co-op" },
     { page: "states", label: "States" },
-    { page: "input", label: "Input" },
-    { page: "video", label: "Video" },
-    { page: "sound", label: "Sound" },
     { page: "cheats", label: "Cheats" },
     { page: "about", label: "About" },
 ];
@@ -46,11 +52,28 @@ export class MenuModel {
     private counts: Partial<Record<PageId, number>> = {};
     gameRunning: boolean;
     levelRunning = false;
+    private hudRow = true;
     constructor(gameRunning = false) {
         this.gameRunning = gameRunning;
     }
     private rootEntries(): ("play" | "save_password" | RowDef)[] {
-        return ["play", GAMEPLAY_ROW, ...(this.levelRunning ? ["save_password" as const] : []), ...ROWS];
+        return ["play", SETTINGS_ROW, ...(this.levelRunning ? ["save_password" as const] : []), ...ROWS];
+    }
+    settingsRows(): readonly RowDef[] {
+        return this.hudRow ? SETTINGS_ROWS : SETTINGS_ROWS.filter((r) => r !== HD_HUD_ROW);
+    }
+    setHudRow(shown: boolean): void {
+        if (shown === this.hudRow)
+            return;
+        const at = this.pageId === "settings" ? this.settingsRows()[this.itemCursor] : undefined;
+        this.hudRow = shown;
+        const rows = this.settingsRows();
+        if (this.pageId === "settings")
+            this.itemCursor = Math.min(rows.length - 1, Math.max(0, at ? rows.indexOf(at) : 0));
+        else if (this.pageId === "hd_hud" && !shown) {
+            this.pageId = "settings";
+            this.itemCursor = rows.length - 1;
+        }
     }
     get page(): PageId { return this.pageId; }
     get cursor(): number { return this.rootCursor; }
@@ -109,6 +132,30 @@ export class MenuModel {
     }
     private pressPage(key: MenuKey): MenuEffect {
         const page = this.pageId;
+        if (page === "settings") {
+            const rows = this.settingsRows();
+            const n = rows.length;
+            switch (key) {
+                case "up":
+                    this.itemCursor = (this.itemCursor + n - 1) % n;
+                    return { type: "none" };
+                case "down":
+                    this.itemCursor = (this.itemCursor + 1) % n;
+                    return { type: "none" };
+                case "left":
+                case "right": return { type: "none" };
+                case "choose": {
+                    const to = rows[Math.min(this.itemCursor, n - 1)]!.page;
+                    this.pageId = to;
+                    this.itemCursor = 0;
+                    return { type: "enter", page: to };
+                }
+                case "back":
+                    this.pageId = "root";
+                    this.rootCursor = Math.max(0, this.rootEntries().indexOf(SETTINGS_ROW));
+                    return { type: "leave", page };
+            }
+        }
         const n = this.counts[page] ?? 0;
         switch (key) {
             case "up":
@@ -122,9 +169,16 @@ export class MenuModel {
             case "left": return n > 0 ? { type: "adjust", page, index: this.itemCursor, delta: -1 } : { type: "none" };
             case "right": return n > 0 ? { type: "adjust", page, index: this.itemCursor, delta: 1 } : { type: "none" };
             case "choose": return n > 0 ? { type: "item", page, index: this.itemCursor } : { type: "none" };
-            case "back":
+            case "back": {
+                const at = SETTINGS_ROWS.findIndex((r) => r.page === page);
+                if (at >= 0) {
+                    this.pageId = "settings";
+                    this.itemCursor = Math.max(0, this.settingsRows().findIndex((r) => r.page === page));
+                    return { type: "leave", page };
+                }
                 this.pageId = "root";
                 return { type: "leave", page };
+            }
         }
     }
 }

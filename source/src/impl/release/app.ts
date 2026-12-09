@@ -22,6 +22,7 @@ import { installMotionLogInBrowser, motionLogKey } from "./motion_log.js";
 import type { InstalledMotionLog } from "./motion_log.js";
 import { MODERN_ACTIONS, ModernInputState, defaultModernBindings, modernCapsFrom, mouseCode, rebindModern, wheelCode } from "./modern_input.js";
 import type { ModernAction, ModernConfig } from "./modern_input.js";
+import { ownPauseOpen, screenByte } from "./play_presses.js";
 import { OwnStepsSinceSnapshot, coopSeatPlays, predictedTurn, storedTurnsAfter } from "./own_turn.js";
 import type { CoopLive } from "./coop_live.js";
 import type { ModernDescriptor } from "../modern/seat.js";
@@ -37,7 +38,7 @@ import { netConstantsFrom } from "../net/constants.js";
 import { ORIGINAL_SCHEME, packModernPad } from "../net/scheme.js";
 import type { SeatScheme } from "../net/scheme.js";
 import type { NetConstants } from "../net/constants.js";
-import { GAMEPLAY_ROW, MenuModel, ROWS, menuKeyOf } from "./menu.js";
+import { MenuModel, ROWS, SETTINGS_ROW, SETTINGS_ROWS, menuKeyOf } from "./menu.js";
 import { SetupWizard, VOICE_INTERVAL_LABEL, closeWizard, finishWizard, withWizardValues } from "./wizard.js";
 import type { MenuEffect, MenuKey, PageId } from "./menu.js";
 import { CHEAT_ROWS, FIX990_ROW, cheatValue, stepCheat } from "./cheats_page.js";
@@ -52,8 +53,8 @@ import type { StateRecord } from "./states.js";
 import { defaultSettings, loadSettings, saveSettings } from "./settings.js";
 import type { IntroMode, KeyValueStorage, Settings } from "./settings.js";
 import { RENDERER_LABELS, rendererChoice } from "./settings.js";
-import { GAMEPLAY_ROW_IDS, HAND_SIZE_MAX_TENTHS, HAND_SIZE_MIN_TENTHS, INTRO_MODES, VOICE_INTERVAL_MAX, VOICE_INTERVAL_MIN, VOICE_MODES, cycle, adjustHdRow, drawnRenderer, hdDrawSettings, rendererNote, videoRowIds } from "./settings.js";
-import type { FovRange, GameplayRowId, VideoRowId } from "./settings.js";
+import { GAMEPLAY_ROW_IDS, HAND_SIZE_MAX_TENTHS, HAND_SIZE_MIN_TENTHS, INTRO_MODES, VOICE_INTERVAL_MAX, VOICE_INTERVAL_MIN, VOICE_MODES, MAP_OPACITY_MAX, MAP_OPACITY_STEP, cycle, adjustHdRow, drawnRenderer, hdDrawSettings, hudPageShown, hudRowIds, rendererNote, videoRowIds } from "./settings.js";
+import type { FovRange, GameplayRowId, HudRowId, VideoRowId } from "./settings.js";
 import { mountPing, pingRefresher } from "./ping.js";
 import { hasWebgl2 } from "./webgl2_check.js";
 import { hdConstantsFrom } from "../rend/hd/constants.js";
@@ -203,11 +204,11 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     });
     const syncTouch = (): void => touch.setVisible(game.running && !menuOpen && touchVis.visible);
     const save = (): void => { saveSettings(deps.storage, c, settings, fovRange); };
-    const game = new GameHost({
+    const game: GameHost = new GameHost({
         container: gameDiv, consts: c, store: deps.store, md5: deps.md5, version: deps.version,
         getSettings: () => settings,
-        pad: () => {
-            const v = menuOpen ? 0 : latch | input.controllerByte() | (modernOn() ? 0 : mouseBits);
+        pad: (): number => {
+            const v: number = menuOpen ? 0 : screenByte(latch | input.controllerByte() | (modernOn() ? 0 : mouseBits), modernLive(), game.pauseOpen);
             latch = 0;
             motion?.log.noteControllerByte(v);
             return v;
@@ -383,7 +384,9 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                         latch = 0;
                         if (sessionScheme.scheme === "modern") {
                             const m = modernLive();
-                            return packModernPad(m === null ? MODERN_IDLE : m.stepInput(), v);
+                            const pg = coopLiveNow?.coop.page;
+                            const byte = screenByte(v, m, pg ? ownPauseOpen(pg, pg.seat) : false);
+                            return packModernPad(m === null ? MODERN_IDLE : m.stepInput(), byte);
                         }
                         return v;
                     },
@@ -656,11 +659,6 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 const n = rendererNote(settings, webgl2);
                 return { label: "Renderer", value: RENDERER_LABELS[rendererChoice(settings)] + (n ? ` (${n})` : "") };
             }
-            case "hd_layout": return { label: "HUD", value: CAP(h.layout) };
-            case "hd_hand_size": {
-                const num = handSizeRow();
-                return { label: "Weapon size", value: num.show!(num.value), num };
-            }
             case "hd_frame_limit": return { label: "Frame limit", value: h.frame_limit === "display" ? "Display" : String(h.frame_limit) };
             case "hd_fov": return { label: "Field of view", value: h.fov === "auto" ? "Auto" : String(h.fov) };
             case "hd_resolution": return { label: "Resolution", value: CAP(h.resolution) };
@@ -671,6 +669,24 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             case "hd_markers": return { label: "Sleeping enemies", value: CAP(h.markers) };
             case "fullscreen": return { label: "Full screen", value: document.fullscreenElement ? "on" : "off" };
             case "show_ping": return { label: "Show ping", value: ONOFF(settings.video.show_ping) };
+        }
+    }
+    function hudItem(id: HudRowId): Item {
+        const h = settings.video.hd;
+        switch (id) {
+            case "hd_layout": return { label: "Type", value: CAP(h.layout) };
+            case "hd_hand_size": {
+                const num = handSizeRow();
+                return { label: "Weapon size", value: num.show!(num.value), num };
+            }
+            case "hd_map_size": {
+                const num: NumberRow = { value: Math.round(h.map_size * 10), min: HAND_SIZE_MIN_TENTHS, max: HAND_SIZE_MAX_TENTHS, step: 1, show: (v) => `${(v / 10).toFixed(1)}x` };
+                return { label: "Map size", value: num.show!(num.value), num };
+            }
+            case "hd_map_opacity": {
+                const num: NumberRow = { value: h.map_opacity, min: 0, max: MAP_OPACITY_MAX, step: MAP_OPACITY_STEP };
+                return { label: "Map opacity", value: String(h.map_opacity), num };
+            }
         }
     }
     function gameplayItem(id: GameplayRowId): Item {
@@ -686,6 +702,10 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         switch (page) {
             case "input":
                 return inputRows().map((r) => ({ label: r.label, value: r.value, num: r.num, keyText: r.keyText, padText: r.padText, clear: r.clear }));
+            case "settings":
+                return menu.settingsRows().map((r) => ({ label: r.label, value: "" }));
+            case "hd_hud":
+                return hudRowIds(settings).map(hudItem);
             case "gameplay":
                 return GAMEPLAY_ROW_IDS.map(gameplayItem);
             case "video":
@@ -912,7 +932,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         const sel = page === "root" ? menu.cursor : menu.item;
         if (page !== "root") {
             const t = document.createElement("div");
-            t.textContent = [GAMEPLAY_ROW, ...ROWS].find((r) => r.page === page)?.label ?? "";
+            t.textContent = [SETTINGS_ROW, ...SETTINGS_ROWS, ...ROWS].find((r) => r.page === page)?.label ?? "";
             t.style.fontWeight = "bold";
             panel.appendChild(t);
         }
@@ -1125,9 +1145,14 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     }
     function change(mutate: () => void): void {
         mutate();
+        syncHudRows();
         save();
         game.applySettings();
         render();
+    }
+    function syncHudRows(): void {
+        menu.setHudRow(hudPageShown(settings, webgl2));
+        menu.setItemCount("hd_hud", hudRowIds(settings).length);
     }
     function changeBindings(keys: Settings["input"]["keys"], pad: Settings["input"]["pad"]): void {
         change(() => { settings = { ...settings, input: { ...settings.input, keys, pad } }; });
@@ -1176,8 +1201,6 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                     change(() => { settings = { ...settings, video: { ...settings.video, keep_aspect: !settings.video.keep_aspect } }; });
                     break;
                 case "renderer":
-                case "hd_layout":
-                case "hd_hand_size":
                 case "hd_frame_limit":
                 case "hd_fov":
                 case "hd_resolution":
@@ -1198,6 +1221,13 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                     change(() => { settings = { ...settings, video: { ...settings.video, show_ping: !settings.video.show_ping } }; });
                     break;
             }
+            return;
+        }
+        if (page === "hd_hud") {
+            const id = hudRowIds(settings)[index];
+            if (id === undefined)
+                return;
+            change(() => { settings = adjustHdRow(settings, id, chosen ? 1 : delta, fovRange); });
             return;
         }
         if (page === "gameplay") {
@@ -1633,7 +1663,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         }
         const mi = menuOpen ? null : modernLive();
         if (mi && !ev.repeat && MODERN_ACTIONS.some((x) => settings.input.modern.keys[x].includes(ev.code))) {
-            mi.press(ev.code);
+            mi.press(ev.code, stepsRunNow());
             ev.preventDefault();
         }
         if (menuOpen && !capture && isClearKey(ev.code) && menu.page === "input") {
@@ -1709,7 +1739,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         }
         const mi = modernLive();
         if (mi && mouseAtt.locked && !menuOpen) {
-            mi.press(mouseCode(ev.button));
+            mi.press(mouseCode(ev.button), stepsRunNow());
             ev.preventDefault();
         }
     }, true);
@@ -1725,7 +1755,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         }
         const mi = modernLive();
         if (mi && mouseAtt.locked && !menuOpen) {
-            mi.wheel(ev.deltaY);
+            mi.wheel(ev.deltaY, stepsRunNow());
             ev.preventDefault();
         }
     }, { passive: false });
@@ -1774,6 +1804,12 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         const pg = coopSession ? coopLiveNow?.coop.page : null;
         return pg ? coopSeatPlays(pg, pg.seat, menuOpen) : game.levelPlays;
     };
+    function stepsRunNow(): boolean {
+        if (menuOpen || !game.running)
+            return false;
+        const pg = coopSession ? coopLiveNow?.coop.page : null;
+        return pg ? coopSeatPlays(pg, pg.seat, menuOpen) : game.levelSteps;
+    }
     let wasPlayed = false;
     const poll = (stamp: number): void => {
         const begun = performance.now();
@@ -1799,6 +1835,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         requestAnimationFrame(poll);
     };
     requestAnimationFrame(poll);
+    syncHudRows();
     void defaultSettings;
     menu.open(false);
     setMenuOpen(true);
