@@ -1,58 +1,79 @@
 /// <reference lib="dom" />
 import type { AppConstants } from "./constants.js";
-import type { Action } from "./input.js";
-import { hit, layout, opacityOf } from "./touch.js";
-import type { Control, ControlId, TouchPoint } from "./touch.js";
-const LABEL: Readonly<Record<ControlId, string>> = { dpad: "", a: "A", b: "B", c: "C", start: "Start", menu: "Menu" };
+import { opacityOf } from "./touch.js";
+import type { ControlId, TouchPoint } from "./touch.js";
+import { TouchInput } from "./touch_input.js";
+import type { TouchSink, TouchStage } from "./touch_input.js";
+const LABEL: Readonly<Record<ControlId, string>> = { dpad: "", a: "A", b: "B", c: "C", start: "Start", menu: "Menu", stick: "", fire: "Fire", jump: "Jump", crouch: "Crouch", next: "Next", fullscreen: "Full" };
+export const TOUCH_LAYER_Z = 8;
+export function touchLayerCss(): string {
+    return `position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;z-index:${TOUCH_LAYER_Z}`;
+}
+export type OverlayStage = Omit<TouchStage, "w" | "h">;
 export class TouchOverlay {
     readonly element: HTMLDivElement;
-    private readonly points = new Map<number, TouchPoint>();
-    private controls: Control[] = [];
-    private pressed = new Set<ControlId>();
     private shown = false;
     private readonly nodes = new Map<ControlId, HTMLDivElement>();
-    constructor(parent: HTMLElement, private readonly c: AppConstants, private readonly onHeld: (actions: Set<Action>) => void) {
+    private readonly input: TouchInput;
+    private readonly enterAtEnd = new Set<number>();
+    private touchPointer = new Set<number>();
+    constructor(parent: HTMLElement, private readonly c: AppConstants, sink: Omit<TouchSink, "fullscreen">, private readonly stage: () => OverlayStage, private readonly enter: () => void) {
         const el = document.createElement("div");
         el.className = "zt-touch";
-        el.style.cssText = "position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2";
+        el.style.cssText = touchLayerCss();
         el.hidden = true;
         parent.appendChild(el);
         this.element = el;
-        const move = (e: PointerEvent): void => {
-            if (!this.points.has(e.pointerId) && e.type !== "pointerdown")
-                return;
-            this.points.set(e.pointerId, this.local(e));
-            this.update();
+        this.input = new TouchInput(c, { ...sink, fullscreen: (id) => this.ask(id) });
+        el.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            if (e.pointerType === "touch")
+                this.touchPointer.add(e.pointerId);
+            else
+                this.touchPointer.delete(e.pointerId);
+            this.sync();
+            const p = this.local(e);
+            this.input.down(e.pointerId, p.x, p.y);
+            this.draw();
+        });
+        el.addEventListener("pointermove", (e) => { const p = this.local(e); this.input.move(e.pointerId, p.x, p.y); this.paint(); });
+        const up = (e: PointerEvent): void => {
+            if (e.type === "pointerup" && this.enterAtEnd.delete(e.pointerId))
+                this.enter();
+            this.enterAtEnd.delete(e.pointerId);
+            this.touchPointer.delete(e.pointerId);
+            this.input.up(e.pointerId);
+            this.draw();
         };
-        el.addEventListener("pointerdown", (e) => { e.preventDefault(); move(e); });
-        el.addEventListener("pointermove", move);
-        const up = (e: PointerEvent): void => { this.points.delete(e.pointerId); this.update(); };
         el.addEventListener("pointerup", up);
         el.addEventListener("pointercancel", up);
         el.addEventListener("lostpointercapture", up);
         window.addEventListener("resize", () => this.draw());
     }
+    ask(id: number): void {
+        if (this.touchPointer.has(id))
+            this.enterAtEnd.add(id);
+        else
+            this.enter();
+    }
     private local(e: PointerEvent): TouchPoint {
         const r = this.element.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     }
-    private update(): void {
-        const w = this.element.clientWidth, h = this.element.clientHeight;
-        this.controls = layout(w, h, this.c);
-        const r = hit([...this.points.values()], this.controls, this.c);
-        this.pressed = r.pressed;
-        this.draw();
-        this.onHeld(r.actions);
+    private sync(): void {
+        this.input.setStage({ w: this.element.clientWidth, h: this.element.clientHeight, ...this.stage() });
     }
     setVisible(v: boolean): void {
-        if (v === this.shown)
+        if (v === this.shown) {
+            if (v)
+                this.draw();
             return;
+        }
         this.shown = v;
         this.element.hidden = !v;
         if (!v) {
-            this.points.clear();
-            this.pressed = new Set();
-            this.onHeld(new Set());
+            this.enterAtEnd.clear();
+            this.input.clear();
         }
         else
             this.draw();
@@ -60,9 +81,15 @@ export class TouchOverlay {
     draw(): void {
         if (!this.shown)
             return;
-        const w = this.element.clientWidth, h = this.element.clientHeight;
-        this.controls = layout(w, h, this.c);
-        for (const k of this.controls) {
+        this.sync();
+        this.paint();
+    }
+    private paint(): void {
+        if (!this.shown)
+            return;
+        const drawn = new Set<ControlId>();
+        for (const k of this.input.controls) {
+            drawn.add(k.id);
             let n = this.nodes.get(k.id);
             if (!n) {
                 n = document.createElement("div");
@@ -71,10 +98,17 @@ export class TouchOverlay {
                 this.element.appendChild(n);
                 this.nodes.set(k.id, n);
             }
+            n.hidden = false;
+            n.style.display = "flex";
             n.style.left = `${k.cx - k.r}px`;
             n.style.top = `${k.cy - k.r}px`;
             n.style.width = n.style.height = `${2 * k.r}px`;
-            n.style.opacity = String(opacityOf(this.pressed.has(k.id), this.c));
+            n.style.opacity = String(opacityOf(this.input.pressed.has(k.id), this.c));
         }
+        for (const [id, n] of this.nodes)
+            if (!drawn.has(id)) {
+                n.hidden = true;
+                n.style.display = "none";
+            }
     }
 }

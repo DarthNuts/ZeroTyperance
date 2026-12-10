@@ -1,5 +1,6 @@
 import { renderSound } from "../ztassets/cmd/audio.js";
 import type { RenderAll, SoundResult } from "../ztassets/cmd/audio.js";
+import type { DetailEvent } from "./extract_details.js";
 export interface PoolWorker {
     onmessage: ((e: {
         data: unknown;
@@ -18,14 +19,24 @@ export function splitInterleaved<T>(items: readonly T[], parts: number): T[][] {
 }
 export function parallelRenderAll(make: WorkerFactory, cores: number, signal?: {
     readonly aborted: boolean;
-}): RenderAll {
+}, onDetail?: (e: DetailEvent) => void): RenderAll {
+    const tell = (e: DetailEvent): void => { try {
+        onDetail?.(e);
+    }
+    catch { } };
     return async ({ wasm, rom, job, numbers, onDone }) => {
         const shares = splitInterleaved(numbers, cores);
+        tell({ k: "pool", size: shares.length, total: numbers.length });
         const results = new Map<number, SoundResult>();
         const workers: PoolWorker[] = [];
         let closed = false;
         try {
-            await Promise.all(shares.map((share) => new Promise<void>((resolve, reject) => {
+            await Promise.all(shares.map((share, k) => new Promise<void>((resolve, reject0) => {
+                const reject = (err: unknown): void => {
+                    if (!closed && !(err instanceof CallbackError))
+                        tell({ k: "failed", worker: k, message: err instanceof Error ? err.message : String(err) });
+                    reject0(err);
+                };
                 let w: PoolWorker;
                 try {
                     w = make();
@@ -42,11 +53,14 @@ export function parallelRenderAll(make: WorkerFactory, cores: number, signal?: {
                         type: string;
                         n?: number;
                         stat?: Record<string, number>;
-                        wav?: Uint8Array;
+                        flac?: Uint8Array;
                         message?: string;
                     };
-                    if (m.type === "one") {
-                        results.set(m.n!, { stat: m.stat!, wav: m.wav! });
+                    if (m.type === "start")
+                        tell({ k: "start", worker: k, n: m.n! });
+                    else if (m.type === "one") {
+                        results.set(m.n!, { stat: m.stat!, flac: m.flac! });
+                        tell({ k: "one", worker: k, n: m.n! });
                         try {
                             onDone();
                         }
@@ -55,8 +69,10 @@ export function parallelRenderAll(make: WorkerFactory, cores: number, signal?: {
                             reject(new CallbackError(err));
                         }
                     }
-                    else if (m.type === "end")
+                    else if (m.type === "end") {
+                        tell({ k: "end", worker: k });
                         resolve();
+                    }
                     else if (m.type === "error")
                         reject(new Error(m.message));
                 };
@@ -89,10 +105,13 @@ export function parallelRenderAll(make: WorkerFactory, cores: number, signal?: {
             throw new Error("cancelled");
         const missing = numbers.filter((n) => !results.has(n));
         if (missing.length > 0) {
+            tell({ k: "single", total: numbers.length });
             const module = await WebAssembly.compile(wasm as BufferSource);
             for (const n of missing) {
                 await new Promise<void>((r) => setTimeout(r, 0));
+                tell({ k: "start", worker: -1, n });
                 results.set(n, await renderSound(module, rom, job, n));
+                tell({ k: "one", worker: -1, n });
                 onDone();
                 if (signal?.aborted)
                     throw new Error("cancelled");

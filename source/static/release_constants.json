@@ -172,6 +172,38 @@
    "value": 0.35
   },
   {
+   "id": "APP.TOUCH.LANDSCAPE_RATIO",
+   "value": 1.3
+  },
+  {
+   "id": "APP.TOUCH.DPAD_SIZE_LANDSCAPE",
+   "value": 0.45
+  },
+  {
+   "id": "APP.TOUCH.BUTTON_SIZE_LANDSCAPE",
+   "value": 0.2
+  },
+  {
+   "id": "APP.TOUCH.DIAMOND_SPREAD",
+   "value": 0.9
+  },
+  {
+   "id": "APP.TOUCH.TURN_COUNTS_PER_WIDTH",
+   "value": 10240
+  },
+  {
+   "id": "APP.EXTRACT.START_WAIT_MS",
+   "value": 10000
+  },
+  {
+   "id": "APP.EXTRACT.ESTIMATE_AFTER",
+   "value": 3
+  },
+  {
+   "id": "APP.EXTRACT.SLOW_MS",
+   "value": 120000
+  },
+  {
    "id": "APP.KEYS.STATE_SAVE",
    "value": "F5"
   },
@@ -503,7 +535,7 @@
   },
   {
    "id": "APP.VERSION",
-   "value": "0.3.4"
+   "value": "0.3.6"
   }
  ]
 }

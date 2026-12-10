@@ -12,7 +12,7 @@ function audioPool(relay: {
     const cores = Math.min(typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 1 : 1, 16);
     if (cores < 2)
         return undefined;
-    return parallelRenderAll(relay.make, cores, flag);
+    return parallelRenderAll(relay.make, cores, flag, detail);
 }
 const w = self as unknown as {
     postMessage(m: unknown, transfer?: Transferable[]): void;
@@ -20,6 +20,7 @@ const w = self as unknown as {
 };
 const flag = { aborted: false };
 const relay = relayFactory((m, t) => w.postMessage(m, t));
+const detail = (ev: unknown): void => w.postMessage({ type: "detail", ev });
 export function fetchLoader(base: string): FileLoader {
     return async (name) => {
         const url = new URL(name, base);
@@ -49,7 +50,7 @@ w.onmessage = (e: MessageEvent) => {
     void (async () => {
         try {
             const rom = new RomFile(new Uint8Array(m.rom!));
-            const outs = await runCommands(rom, COMMANDS, (p) => w.postMessage({ type: "progress", ...p }), flag, commandOptions(fetchLoader(m.base!), m.audioRelay ? audioPool(relay) : undefined));
+            const outs = await runCommands(rom, COMMANDS, (p) => w.postMessage({ type: "progress", ...p }), flag, commandOptions(fetchLoader(m.base!), m.audioRelay ? audioPool(relay) : undefined, detail));
             const files = outs.map((f) => ({ path: f.path, producer: f.producer, args: f.args, bytes: f.bytes.buffer.slice(f.bytes.byteOffset, f.bytes.byteOffset + f.bytes.byteLength) as ArrayBuffer }));
             w.postMessage({ type: "done", files }, files.map((f) => f.bytes));
         }
@@ -57,7 +58,7 @@ w.onmessage = (e: MessageEvent) => {
             if (err instanceof Cancelled)
                 w.postMessage({ type: "cancelled" });
             else
-                w.postMessage({ type: "error", message: err instanceof Error ? err.message : String(err) });
+                w.postMessage({ type: "error", message: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined });
         }
     })();
 };

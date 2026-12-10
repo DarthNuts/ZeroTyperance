@@ -2,7 +2,7 @@ import { sha256Hex } from "../boot/sha256.js";
 export const EXPECTED_MD5 = "54427136beee5a270232445bbfd0341f";
 export const EXPECTED_SIZE = 2 * 1024 * 1024;
 export const ZTASSETS_VERSION = "0.1";
-export const ASSETS_VERSION = `${ZTASSETS_VERSION}/3`;
+export const ASSETS_VERSION = `${ZTASSETS_VERSION}/4`;
 export const MANIFEST_NAME = "manifest.json";
 export const MANIFEST_FORMAT = "ztassets-manifest/1";
 const HEADER_BASE = 0x100;

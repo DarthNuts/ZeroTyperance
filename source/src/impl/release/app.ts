@@ -14,6 +14,9 @@ import { ACTIONS, HOTKEYS, InputState, defaultKeyBindings, defaultPadBindings, r
 import type { Action } from "./input.js";
 import { TouchVisibility } from "./touch.js";
 import { TouchOverlay } from "./touch_dom.js";
+import { hudAt, hudRegions } from "./touch_hud.js";
+import { ADD_TO_HOME_LINE, ADD_TO_HOME_NOTE, LandscapeTurn, fullscreenControlDrawn, fullscreenEnvOf, fullscreenOffer } from "./fullscreen.js";
+import type { FullscreenOffer } from "./fullscreen.js";
 import { OriginalMouse } from "./mouse.js";
 import { PointerFilter } from "./pointer_filter.js";
 import { turnBacklogText } from "./input_rows.js";
@@ -159,13 +162,50 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     panel.className = "zt-panel";
     menuDiv.appendChild(panel);
     container.append(gameDiv, menuDiv);
-    const touch = new TouchOverlay(gameDiv, c, (actions) => {
-        const before = input.controllerByte();
-        input.setTouch(actions);
-        latch |= input.controllerByte() & ~before;
-        for (const e of input.takeEdges())
-            onAction(e);
-    });
+    const fsOffer = (): FullscreenOffer => fullscreenOffer(fullscreenEnvOf(document, window, navigator as {
+        standalone?: boolean;
+    }));
+    const landscapeTurn = new LandscapeTurn();
+    const touchModern = (): boolean => modernLive() !== null && stepsRunNow() && !game.pauseOpen;
+    const touchHud = (): ReturnType<typeof hudRegions> | null => (hdC === null || gameDiv.clientWidth <= 0 || gameDiv.clientHeight <= 0 ? null : hudRegions({
+        stageW: gameDiv.clientWidth, stageH: gameDiv.clientHeight, renderer: drawnRenderer(settings, webgl2), layout: settings.video.hd.layout,
+        mapSize: settings.video.hd.map_size, keepAspect: settings.video.keep_aspect, scale: settings.video.scale, dpr: window.devicePixelRatio || 1,
+    }, hdC));
+    const touch = new TouchOverlay(gameDiv, c, {
+        held: (actions) => {
+            const before = input.controllerByte();
+            input.setTouch(actions);
+            latch |= input.controllerByte() & ~before;
+            for (const e of input.takeEdges())
+                onAction(e);
+        },
+        modern: (a, down) => { modernLive()?.touch(a, down, stepsRunNow()); },
+        modernTap: (a) => { modernLive()?.tap(a, stepsRunNow()); },
+        turn: (counts) => { modernLive()?.motion(counts); },
+        menu: () => { onAction("menu"); },
+        began: (id) => { if (landscapeTurn.touch(fsOffer(), document.fullscreenElement !== null))
+            touch.ask(id); },
+    }, () => {
+        const hud = touchHud();
+        const inLevel = stepsRunNow();
+        return {
+            modern: touchModern(), fullscreen: fullscreenControlDrawn(fsOffer(), document.fullscreenElement !== null),
+            cards: inLevel && hud !== null ? hud.cards : null, hudAt: hud === null ? null : (x, y) => hudAt(x, y, hud),
+        };
+    }, () => { if (fsOffer() === "offered" && !document.fullscreenElement)
+        toggleFullscreen(); });
+    let touchKey = "";
+    const touchFrame = (): void => {
+        const shown = game.running && !menuOpen && touchVis.visible;
+        landscapeTurn.stage(gameDiv.clientWidth, gameDiv.clientHeight, shown, document.fullscreenElement !== null);
+        if (!shown)
+            return;
+        const key = [gameDiv.clientWidth, gameDiv.clientHeight, touchModern(), stepsRunNow(), fsOffer(), document.fullscreenElement !== null, drawnRenderer(settings, webgl2), settings.video.hd.layout, settings.video.hd.map_size, settings.video.keep_aspect, settings.video.scale].join("|");
+        if (key !== touchKey) {
+            touchKey = key;
+            touch.draw();
+        }
+    };
     const noticeDiv = document.createElement("div");
     noticeDiv.style.cssText = "position:absolute;left:0;right:0;top:0;padding:4px 12px;background:rgba(0,0,0,.7);font:14px sans-serif;z-index:3;text-align:center";
     noticeDiv.hidden = true;
@@ -727,6 +767,8 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             case "hd_loot": return { label: "Loot", value: ONOFF(h.loot) };
             case "hd_markers": return { label: "Sleeping enemies", value: CAP(h.markers) };
             case "fullscreen": return { label: "Full screen", value: document.fullscreenElement ? "on" : "off" };
+            case "add_to_home": return { label: ADD_TO_HOME_LINE, value: "" };
+            case "add_to_home_note": return { label: ADD_TO_HOME_NOTE, value: "" };
             case "show_ping": return { label: "Show ping", value: ONOFF(settings.video.show_ping) };
         }
     }
@@ -770,7 +812,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             case "gameplay":
                 return GAMEPLAY_ROW_IDS.map(gameplayItem);
             case "video":
-                return videoRowIds(settings, webgl2).map(videoItem);
+                return videoRowIds(settings, webgl2, fsOffer()).map(videoItem);
             case "sound":
                 return [
                     { label: "Volume", value: String(settings.audio.volume), num: volumeRow() },
@@ -1219,6 +1261,8 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         change(() => { settings = { ...settings, video: { ...settings.video, scale: next } }; });
     };
     function toggleFullscreen(): void {
+        if (fsOffer() !== "offered")
+            return;
         if (document.fullscreenElement)
             void document.exitFullscreen().then(render);
         else
@@ -1240,7 +1284,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             return;
         }
         if (page === "video") {
-            const id = videoRowIds(settings, webgl2)[index];
+            const id = videoRowIds(settings, webgl2, fsOffer())[index];
             switch (id) {
                 case "scale":
                     cycleScale(delta);
@@ -1964,6 +2008,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     }
     let wasPlayed = false;
     const poll = (stamp: number): void => {
+        touchFrame();
         const begun = performance.now();
         const played = levelPlayedNow();
         if (played && !wasPlayed)

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ZeroTyperance</title>
 <link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
   body { background: #181818; color: #ddd; font: 15px/1.5 sans-serif; margin: 24px; max-width: 640px; }
   body.playing { margin: 0; max-width: none; overflow: hidden; }
@@ -12,6 +14,10 @@
   #refusal { color: #f66; min-height: 1.5em; }
   .note { color: #fc6; }
   progress { width: 100%; }
+  #details { margin: 0.5em 0; }
+  #details .detailsline { background: none; border: 0; color: inherit; font: inherit; padding: 0.3em 0; cursor: pointer; }
+  #details pre { font-size: 0.8em; white-space: pre-wrap; margin: 0.3em 0; }
+  #details .detailsbody button { font-size: 0.8em; }
   [hidden] { display: none !important; }
   button { font: inherit; padding: 2px 12px; }
   #slides { margin-top: 16px; }
@@ -39,6 +45,7 @@
   <p>Command: <b id="cmdname"></b> <span id="cmdindex"></span></p>
   <progress id="bar" value="0" max="1"></progress>
   <p><button id="cancel">Cancel</button></p>
+  <div id="details"></div>
   <div id="slides"></div>
 </section>
 

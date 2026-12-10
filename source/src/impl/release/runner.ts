@@ -23,8 +23,8 @@ export interface CancelFlag {
 }
 export const RENDERER_FILE = "render_audio-wasm32.wasm";
 export type FileLoader = (name: string) => Promise<Uint8Array>;
-export function commandOptions(load: FileLoader, renderAll?: RenderAll): Record<string, Record<string, unknown>> {
-    return { audio: { loadWasm: () => load(RENDERER_FILE), ...(renderAll ? { renderAll } : {}) } };
+export function commandOptions(load: FileLoader, renderAll?: RenderAll, onDetail?: (e: unknown) => void): Record<string, Record<string, unknown>> {
+    return { audio: { loadWasm: () => load(RENDERER_FILE), ...(renderAll ? { renderAll } : {}), ...(onDetail ? { onDetail } : {}) } };
 }
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 export async function runCommands(rom: RomFile, commands: readonly Command[], onProgress: (p: Progress) => void, cancel?: CancelFlag, options: Readonly<Record<string, Record<string, unknown>>> = {}): Promise<OutputFile[]> {

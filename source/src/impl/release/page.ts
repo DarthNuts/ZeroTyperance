@@ -19,11 +19,14 @@ import { fetchDataPack } from "./bundles_page.js";
 import { DATA_PACK_FILE } from "./site_names.js";
 import { closePagePack, openPagePack } from "./page_pack.js";
 import { mountSlideshow } from "./slides.js";
+import { ExtractDetails, isDetailEvent, mountDetails, pageDetailsEnv, pageReportInfo } from "./extract_details.js";
+import type { DetailEvent } from "./extract_details.js";
 const WORKER_FILE = "dist/impl/release/worker.js";
 const AUDIO_WORKER_FILE = "dist/impl/release/audio_worker.js";
 const APP_MODULE = "./app.js";
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const pageBase = (): string => new URL(".", document.baseURI).href;
+let detailSink: ((e: DetailEvent) => void) | undefined;
 const workerRun: Extraction = (bytes, onProgress, signal) => new Promise<OutputFile[]>((resolve, reject) => {
     const worker = new Worker(new URL(WORKER_FILE, pageBase()), { type: "module" });
     const audio = new AudioRelayHost(() => new Worker(new URL(AUDIO_WORKER_FILE, pageBase()), { type: "module" }) as never, (m, t) => worker.postMessage(m, t));
@@ -38,6 +41,8 @@ const workerRun: Extraction = (bytes, onProgress, signal) => new Promise<OutputF
         const m = e.data as {
             type: string;
             message?: string;
+            stack?: string;
+            ev?: unknown;
             files?: {
                 path: string;
                 producer: string;
@@ -45,7 +50,11 @@ const workerRun: Extraction = (bytes, onProgress, signal) => new Promise<OutputF
                 bytes: ArrayBuffer;
             }[];
         } & Progress;
-        if (m.type === "progress")
+        if (m.type === "detail") {
+            if (isDetailEvent(m.ev))
+                detailSink?.(m.ev);
+        }
+        else if (m.type === "progress")
             onProgress({ command: m.command, index: m.index, total: m.total, sub: m.sub, subTotal: m.subTotal, detail: m.detail });
         else if (m.type === "done") {
             audio.terminateAll();
@@ -55,7 +64,10 @@ const workerRun: Extraction = (bytes, onProgress, signal) => new Promise<OutputF
         else if (m.type === "error") {
             audio.terminateAll();
             worker.terminate();
-            reject(new Error(m.message));
+            const err = new Error(m.message);
+            if (m.stack)
+                err.stack = m.stack;
+            reject(err);
         }
         else if (m.type === "cancelled") {
             audio.terminateAll();
@@ -193,9 +205,11 @@ async function main(): Promise<void> {
             guard,
         });
     }
+    const detailsHome = (): HTMLElement => { const box = $("details"); box.textContent = ""; $("slides").before(box); return box; };
+    let reportMd5: string | undefined;
     function progressPainter(): {
         report: (p: Progress) => void;
-        stop: () => void;
+        stop: (failure?: unknown) => void;
     } {
         $("cmdname").textContent = "starting";
         $("cmdindex").textContent = "";
@@ -213,7 +227,27 @@ async function main(): Promise<void> {
         };
         const timer = setInterval(paint, 500);
         const slides = mountSlideshow($("slides"), consts.slides);
-        return { report: (p) => { last = p; lastAt = Date.now(); paint(); }, stop: () => { clearInterval(timer); slides.stop(); } };
+        const cores = navigator.hardwareConcurrency || undefined;
+        const model = new ExtractDetails(consts.extract, cores);
+        const details = mountDetails(detailsHome(), model, () => pageReportInfo(consts.appVersion, reportMd5), pageDetailsEnv(consts.pad.a));
+        detailSink = (e) => { model.event(e, Date.now()); };
+        return {
+            report: (p) => { last = p; lastAt = Date.now(); model.progress(p, lastAt); paint(); },
+            stop: (failure) => {
+                clearInterval(timer);
+                slides.stop();
+                detailSink = undefined;
+                if (failure !== undefined) {
+                    model.fail(failure instanceof Error ? failure.message : String(failure), failure instanceof Error ? failure.stack : undefined, Date.now());
+                    details.stop(true);
+                    $("refusal").after($("details"));
+                }
+                else {
+                    model.finish(Date.now());
+                    details.stop(false);
+                }
+            },
+        };
     }
     let bundledDeclined = false;
     async function offerBundled(): Promise<boolean> {
@@ -228,10 +262,24 @@ async function main(): Promise<void> {
         await show("run");
         const painter = progressPainter();
         $("cmdname").textContent = "the bundled ROM";
-        const out = await takeBundledRom({
-            url: new URL(consts.rom.bundled, pageBase()).href, fetch: (u, i) => fetch(u, i), store, extraction: workerRun,
-            verify: (b) => checkRom(b, consts.romSize), onProgress: painter.report, signal: abort.signal,
-        }).finally(() => { painter.stop(); note.hidden = true; });
+        reportMd5 = undefined;
+        let bundledErr: unknown;
+        let out: Awaited<ReturnType<typeof takeBundledRom>>;
+        try {
+            out = await takeBundledRom({
+                url: new URL(consts.rom.bundled, pageBase()).href, fetch: (u, i) => fetch(u, i), store,
+                extraction: (b, p, sig) => workerRun(b, p, sig).catch((e: unknown) => { bundledErr = e; throw e; }),
+                verify: (b) => { const r = checkRom(b, consts.romSize); if (r.ok)
+                    reportMd5 = r.md5; return r; }, onProgress: painter.report, signal: abort.signal,
+            });
+        }
+        catch (err) {
+            painter.stop(err);
+            note.hidden = true;
+            throw err;
+        }
+        painter.stop(out.kind === "failed" ? (bundledErr ?? new Error(out.message)) : undefined);
+        note.hidden = true;
         if (out.kind === "none") {
             await show("rom");
             return false;
@@ -261,14 +309,17 @@ async function main(): Promise<void> {
             return;
         }
         abort = new AbortController();
+        reportMd5 = check.md5;
         await show("run");
         try {
             const painter = progressPainter();
             try {
                 await extractAndStore(bytes, store, workerRun, painter.report, abort.signal, (b) => checkRom(b, consts.romSize));
-            }
-            finally {
                 painter.stop();
+            }
+            catch (err) {
+                painter.stop(err instanceof ExtractionCancelled ? undefined : err);
+                throw err;
             }
             await show("menu");
         }

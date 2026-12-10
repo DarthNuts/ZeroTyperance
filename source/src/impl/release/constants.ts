@@ -75,6 +75,11 @@ export interface AppConstants {
         readonly texts: readonly string[];
         readonly ms: number;
     };
+    readonly extract: {
+        readonly startWaitMs: number;
+        readonly estimateAfter: number;
+        readonly slowMs: number;
+    };
     readonly touch: {
         readonly default: "auto" | "on" | "off";
         readonly dpadSize: number;
@@ -82,6 +87,11 @@ export interface AppConstants {
         readonly buttonSize: number;
         readonly margin: number;
         readonly opacity: number;
+        readonly landscapeRatio: number;
+        readonly dpadSizeLandscape: number;
+        readonly buttonSizeLandscape: number;
+        readonly diamondSpread: number;
+        readonly turnCountsPerWidth: number;
     };
 }
 export const COOP_SERVER_ID = "APP.COOP_SERVER";
@@ -211,8 +221,11 @@ export function appConstantsFrom(doc: unknown): AppConstants {
             default: touchMode(name("APP.TOUCH.DEFAULT")),
             dpadSize: num("APP.TOUCH.DPAD_SIZE"), dpadDeadzone: num("APP.TOUCH.DPAD_DEADZONE"), buttonSize: num("APP.TOUCH.BUTTON_SIZE"),
             margin: num("APP.TOUCH.MARGIN"), opacity: num("APP.TOUCH.OPACITY"),
+            landscapeRatio: num("APP.TOUCH.LANDSCAPE_RATIO"), dpadSizeLandscape: num("APP.TOUCH.DPAD_SIZE_LANDSCAPE"), buttonSizeLandscape: num("APP.TOUCH.BUTTON_SIZE_LANDSCAPE"),
+            diamondSpread: num("APP.TOUCH.DIAMOND_SPREAD"), turnCountsPerWidth: num("APP.TOUCH.TURN_COUNTS_PER_WIDTH"),
         }),
         slides: slidesFrom(list("APP.SLIDES.TITLES"), list("APP.SLIDES.TEXTS"), int("APP.SLIDES.MS")),
+        extract: Object.freeze({ startWaitMs: int("APP.EXTRACT.START_WAIT_MS"), estimateAfter: int("APP.EXTRACT.ESTIMATE_AFTER"), slowMs: int("APP.EXTRACT.SLOW_MS") }),
         audio: Object.freeze({ volumeDefault: int("APP.AUDIO.VOLUME_DEFAULT"), volumeMax: int("APP.AUDIO.VOLUME_MAX"), volumeStep: int("APP.AUDIO.VOLUME_STEP") }),
     });
 }

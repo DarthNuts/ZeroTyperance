@@ -1,7 +1,7 @@
 import { PAD_BIT } from "../tick/constants.js";
 import type { AppConstants } from "./constants.js";
 import type { Action } from "./input.js";
-export type ControlId = "dpad" | "a" | "b" | "c" | "start" | "menu";
+export type ControlId = "dpad" | "a" | "b" | "c" | "start" | "menu" | "stick" | "fire" | "jump" | "crouch" | "next" | "fullscreen";
 export interface Control {
     id: ControlId;
     cx: number;
@@ -12,26 +12,61 @@ export interface TouchPoint {
     x: number;
     y: number;
 }
-const ORDER: readonly ControlId[] = ["menu", "start", "a", "b", "c", "dpad"];
-export function layout(w: number, h: number, c: AppConstants): Control[] {
+export interface StageRect {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+const ORDER: readonly ControlId[] = ["menu", "start", "fullscreen", "a", "b", "c", "fire", "jump", "crouch", "next", "dpad", "stick"];
+export function landscapeStage(w: number, h: number, c: AppConstants): boolean {
+    return w >= c.touch.landscapeRatio * h;
+}
+export function touchSizes(w: number, h: number, c: AppConstants): {
+    dpad: number;
+    button: number;
+} {
+    const t = c.touch;
+    return landscapeStage(w, h, c) ? { dpad: t.dpadSizeLandscape, button: t.buttonSizeLandscape } : { dpad: t.dpadSize, button: t.buttonSize };
+}
+export interface LayoutOptions {
+    modern?: boolean;
+    fullscreen?: boolean;
+    cards?: StageRect | null;
+    sizes035?: boolean;
+}
+export function layout(w: number, h: number, c: AppConstants, opt: LayoutOptions = {}): Control[] {
     const t = c.touch;
     const s = Math.min(w, h);
     const m = t.margin * s;
-    const dr = (t.dpadSize * s) / 2;
-    const br = (t.buttonSize * s) / 2;
-    const gap = m;
-    const by = h - m - br;
-    const step = 2 * br + gap;
-    const cRight = w - m - br;
+    const size = opt.sizes035 ? { dpad: t.dpadSize, button: t.buttonSize } : touchSizes(w, h, c);
+    const dr = (size.dpad * s) / 2;
+    const br = (size.button * s) / 2;
     const mr = br / 2;
-    return [
-        { id: "dpad", cx: m + dr, cy: h - m - dr, r: dr },
-        { id: "a", cx: cRight - 2 * step, cy: by, r: br },
-        { id: "b", cx: cRight - step, cy: by, r: br },
-        { id: "c", cx: cRight, cy: by, r: br },
-        { id: "start", cx: m + mr, cy: m + mr, r: mr },
-        { id: "menu", cx: w - m - mr, cy: m + mr, r: mr },
-    ];
+    const out: Control[] = [];
+    if (opt.modern) {
+        const d = t.diamondSpread * 2 * br;
+        const cx = w - m - br - d, cy = h - m - br - d;
+        out.push({ id: "stick", cx: m + dr, cy: h - m - dr, r: dr }, { id: "fire", cx: cx + d, cy, r: br }, { id: "jump", cx, cy: cy - d, r: br }, { id: "crouch", cx, cy: cy + d, r: br }, { id: "next", cx: cx - d, cy, r: br });
+    }
+    else {
+        const gap = m;
+        const by = h - m - br;
+        const step = 2 * br + gap;
+        const cRight = w - m - br;
+        out.push({ id: "dpad", cx: m + dr, cy: h - m - dr, r: dr }, { id: "a", cx: cRight - 2 * step, cy: by, r: br }, { id: "b", cx: cRight - step, cy: by, r: br }, { id: "c", cx: cRight, cy: by, r: br }, { id: "start", cx: m + mr, cy: m + mr, r: mr }, { id: "menu", cx: w - m - mr, cy: m + mr, r: mr });
+    }
+    if (opt.fullscreen)
+        out.push({ id: "fullscreen", cx: w / 2, cy: fullscreenTop(w, h, c, opt.cards ?? null, mr, m) + mr, r: mr });
+    return out;
+}
+function fullscreenTop(w: number, h: number, c: AppConstants, cards: StageRect | null, mr: number, m: number): number {
+    if (cards !== null && cards.x <= w / 2 && cards.x + cards.w >= w / 2) {
+        const top = cards.y + cards.h + m;
+        if (top >= m && top + 2 * mr <= h / 2)
+            return top;
+    }
+    return m;
 }
 const SECTORS: readonly (readonly Action[])[] = [
     ["right"], ["right", "down"], ["down"], ["left", "down"], ["left"], ["left", "up"], ["up"], ["right", "up"],
@@ -52,6 +87,8 @@ const BIT: Readonly<Partial<Record<Action, number>>> = {
     up: 1 << PAD_BIT.UP, down: 1 << PAD_BIT.DOWN, left: 1 << PAD_BIT.LEFT, right: 1 << PAD_BIT.RIGHT,
     a: 1 << PAD_BIT.A, b: 1 << PAD_BIT.B, c: 1 << PAD_BIT.C, start: 1 << PAD_BIT.START,
 };
+const ORIGINAL_CONTROLS: readonly ControlId[] = ["dpad", "a", "b", "c", "start", "menu"];
+function isOriginalControl(id: ControlId): id is "dpad" | "a" | "b" | "c" | "start" | "menu" { return ORIGINAL_CONTROLS.includes(id); }
 export function controlAt(p: TouchPoint, controls: readonly Control[]): Control | null {
     for (const id of ORDER) {
         const k = controls.find((x) => x.id === id);
@@ -65,6 +102,8 @@ export function hit(points: readonly TouchPoint[], controls: readonly Control[],
     for (const p of points) {
         const k = controlAt(p, controls);
         if (!k)
+            continue;
+        if (!isOriginalControl(k.id))
             continue;
         if (k.id === "dpad") {
             const dirs = dpadDirections(p.x - k.cx, p.y - k.cy, k.r, c.touch.dpadDeadzone);

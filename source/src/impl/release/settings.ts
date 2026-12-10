@@ -444,7 +444,7 @@ export function hdDrawSettings(s: Settings): HdDrawSettings {
     const h = s.video.hd;
     return { resolution: h.resolution, layout: h.layout, smooth_motion: h.smooth_motion, loot: h.loot, markers: h.markers, hand_size: h.hand_size, frame_limit: h.frame_limit, map_size: h.map_size, map_opacity: h.map_opacity, params: { fov: h.fov, smooth: h.smooth_shading, filter: h.texture_filter } };
 }
-export type VideoRowId = "scale" | "filter" | "keep_aspect" | "renderer" | "hd_fov" | "hd_resolution" | "hd_smooth_motion" | "hd_frame_limit" | "hd_smooth_shading" | "hd_texture_filter" | "hd_loot" | "hd_markers" | "fullscreen" | "show_ping";
+export type VideoRowId = "scale" | "filter" | "keep_aspect" | "renderer" | "hd_fov" | "hd_resolution" | "hd_smooth_motion" | "hd_frame_limit" | "hd_smooth_shading" | "hd_texture_filter" | "hd_loot" | "hd_markers" | "fullscreen" | "add_to_home" | "add_to_home_note" | "show_ping";
 export type GameplayRowId = "speed" | "custom_steps" | "intro" | "fix990" | "setup";
 export const GAMEPLAY_ROW_IDS: readonly GameplayRowId[] = ["speed", "custom_steps", "intro", "fix990", "setup"];
 export type HudRowId = "hd_layout" | "hd_hand_size" | "hd_map_size" | "hd_map_opacity";
@@ -456,10 +456,11 @@ export function hudPageShown(s: Settings, webgl2Available: boolean): boolean {
     return drawnRenderer(s, webgl2Available) === "custom";
 }
 export const HD_ROW_IDS: readonly VideoRowId[] = ["hd_fov", "hd_resolution", "hd_smooth_motion", "hd_frame_limit", "hd_smooth_shading", "hd_texture_filter", "hd_loot", "hd_markers"];
-export function videoRowIds(s: Settings, webgl2Available: boolean): VideoRowId[] {
+export function videoRowIds(s: Settings, webgl2Available: boolean, offer: "offered" | "none" | "home_app" = "offered"): VideoRowId[] {
     const shown = (id: VideoRowId): boolean => id !== "hd_frame_limit" || s.video.hd.smooth_motion;
     const hd = drawnRenderer(s, webgl2Available) === "custom" ? HD_ROW_IDS.filter(shown) : [];
-    return ["scale", "filter", "keep_aspect", "renderer", ...hd, "fullscreen", "show_ping"];
+    const fs: VideoRowId[] = offer === "offered" ? ["fullscreen"] : offer === "none" ? ["add_to_home", "add_to_home_note"] : [];
+    return ["scale", "filter", "keep_aspect", "renderer", ...hd, ...fs, "show_ping"];
 }
 export type RendererChoice = "original" | "custom" | "classic_smooth";
 export const RENDERER_CHOICES: readonly RendererChoice[] = ["original", "custom", "classic_smooth"];

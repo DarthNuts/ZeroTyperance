@@ -19,8 +19,9 @@ w.onmessage = (e: MessageEvent) => {
         try {
             const module = await WebAssembly.compile(m.wasm as BufferSource);
             for (const n of m.numbers) {
+                w.postMessage({ type: "start", n });
                 const r = await renderSound(module, m.rom, m.job, n);
-                w.postMessage({ type: "one", n, stat: r.stat, wav: r.wav }, [r.wav.buffer]);
+                w.postMessage({ type: "one", n, stat: r.stat, flac: r.flac }, [r.flac.buffer]);
             }
             w.postMessage({ type: "end" });
         }

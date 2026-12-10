@@ -35,7 +35,7 @@ export interface GameOptions {
 export const STALL_WARN_MS = 15000;
 export const STALL_FAIL_MS = 180000;
 const AUDIO_ROUTE = "/audio/";
-const AUDIO_TYPES: Readonly<Record<string, string>> = { json: "application/json", wav: "audio/wav", ogg: "audio/ogg" };
+const AUDIO_TYPES: Readonly<Record<string, string>> = { json: "application/json", flac: "audio/flac", wav: "audio/wav", ogg: "audio/ogg" };
 const DEBUG_IDS: readonly [
     string,
     string

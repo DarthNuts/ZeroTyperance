@@ -2,12 +2,14 @@ import { PyFloat, type Command, type Context, type RomFile } from "../core.js";
 import { sha256Hex } from "../../boot/sha256.js";
 import { MemDir, runWasi } from "../wasi.js";
 import { AUDIO_RENDERER_SOURCE } from "../reference_notes.js";
-const FORMAT = "ztassets-audio/1";
+const FORMAT = "ztassets-audio/2";
+const FILE_EXT = "flac";
+const MUSIC_RULE = "a tune with a loop: the intro + one pass of the loop, its last 1102 frames crossfaded into the 1102 before loop_start, no fade; a tune without one: as an effect, capped at music_seconds (4 s fade at the cap)";
 const OUT_DIR = "audio";
 const DEFAULT_IDS = "00-A1";
 const KINDS: Record<number, string> = { 0: "music", 1: "sfx", 2: "voice", 3: "voice" };
 const HEX_KEYS = new Set(["number", "cmd", "var"]);
-const DEFAULT_SOURCE_SHA256 = "10d0bbdd6f9dcc133732f0b47d92c6512f82d939baff0ceef0ab7b34925c6f33";
+const DEFAULT_SOURCE_SHA256 = "ec58075735ea7e47748c5573342f78f3b8620d2aa39395a8a6e26ca99ce2705e";
 const SOUND_TABLE = 0x0c5eb4, SOUND_TABLE_ROW = 3, SOUND_TABLE_LEA_SITE = 0x0c616c, LEA_PC_OPCODE = 0x41fa;
 const Z80_RAM_BYTES = 0x2000;
 const POINTER_COUNT = 4;
@@ -107,7 +109,7 @@ export interface AudioJob {
 }
 export interface SoundResult {
     stat: Record<string, number>;
-    wav: Uint8Array;
+    flac: Uint8Array;
 }
 export type RenderAll = (a: {
     wasm: Uint8Array;
@@ -122,7 +124,7 @@ export async function renderSound(module: WebAssembly.Module, romData: Uint8Arra
     const dir = new MemDir();
     dir.put("rom.gen", romData);
     const args = ["render_audio", "--music-seconds", pyFloatArg(job.musicSeconds), "--driver", `${hex(job.start)}:${hex(job.end)}`,
-        "--ptrs", job.ptrs.map((p) => hex(p)).join(","), "--table", hex(SOUND_TABLE), "/w/rom.gen", name, `/w/${name}.wav`];
+        "--ptrs", job.ptrs.map((p) => hex(p)).join(","), "--table", hex(SOUND_TABLE), "/w/rom.gen", name, `/w/${name}.${FILE_EXT}`];
     const r = await runWasi(module, args, dir);
     if (r.exitCode !== 0)
         throw new AudioError(`render_audio ${name}: ${(r.stderr || "exit " + r.exitCode).trim()}`);
@@ -139,15 +141,15 @@ export async function renderSound(module: WebAssembly.Module, romData: Uint8Arra
             throw new AudioError(`render_audio ${name} printed '${r.stdout}'`);
         stat[k] = val;
     }
-    for (const k of ["mode", "cmd", "var", "samples", "active", "capped"])
+    for (const k of ["mode", "cmd", "var", "samples", "active", "capped", "loop_start", "loop_end"])
         if (!(k in stat))
             throw new AudioError(`render_audio ${name} printed no ${k}: '${r.stdout}'`);
     if (stat["mode"] !== row[0] || stat["cmd"] !== row[1] || stat["var"] !== row[2])
         throw new AudioError(`render_audio ${name} read a different table row than the ROM says: '${r.stdout}'`);
-    const wav = dir.get(`${name}.wav`);
-    if (!wav)
-        throw new AudioError(`render_audio ${name} wrote no WAV`);
-    return { stat, wav: wav.slice() };
+    const flac = dir.get(`${name}.${FILE_EXT}`);
+    if (!flac)
+        throw new AudioError(`render_audio ${name} wrote no FLAC`);
+    return { stat, flac: flac.slice() };
 }
 export const audio: Command = {
     name: "audio",
@@ -182,30 +184,49 @@ export const audio: Command = {
         }
         else {
             results = new Map();
+            const told = options["onDetail"] as ((e: {
+                k: string;
+                worker?: number;
+                n?: number;
+                total?: number;
+            }) => void) | undefined;
+            const tell = (e: {
+                k: string;
+                worker?: number;
+                n?: number;
+                total?: number;
+            }): void => { try {
+                told?.(e);
+            }
+            catch { } };
+            tell({ k: "single", total: numbers.length });
             for (const n of numbers) {
                 await new Promise<void>((r) => setTimeout(r, 0));
                 ctx.progress(done, numbers.length, `sound ${done + 1} of ${numbers.length}`);
+                tell({ k: "start", worker: -1, n });
                 results.set(n, await renderSound(module, rom.data, job, n));
+                tell({ k: "one", worker: -1, n });
                 done++;
             }
         }
         const sounds: Record<string, unknown> = {};
         const counts: Record<string, number> = {};
         for (const n of numbers) {
-            const { stat, wav } = results.get(n)!;
+            const { stat, flac } = results.get(n)!;
             const [mode, cmd, vr] = rows[n]!;
             const kind = KINDS[mode]!;
-            const rel = `${OUT_DIR}/${hex(n, 2)}.wav`;
-            const sha = sha256Hex(wav);
-            const recArgs: Record<string, unknown> = { number: hex(n, 2), kind, format: "wav" };
+            const rel = `${OUT_DIR}/${hex(n, 2)}.${FILE_EXT}`;
+            const sha = sha256Hex(flac);
+            const recArgs: Record<string, unknown> = { number: hex(n, 2), kind, format: FILE_EXT };
             if (kind === "music")
                 recArgs["music_seconds"] = new PyFloat(musicSeconds);
-            ctx.writeBytes(rel, wav, recArgs);
+            ctx.writeBytes(rel, flac, recArgs);
             sounds[hex(n, 2)] = {
                 kind, mode, cmd: "0x" + hex(cmd, 2), var: "0x" + hex(vr, 2),
                 samples: stat["samples"], seconds: new PyFloat(Number((stat["samples"]! / 44100).toFixed(3))),
                 capped: !!stat["capped"], silent: stat["active"] === 0 && kind !== "music",
-                files: { wav: { path: rel, bytes: wav.length, sha256: sha } },
+                loop_start: stat["loop_start"]! >= 0 ? stat["loop_start"] : null, loop_end: stat["loop_end"]! >= 0 ? stat["loop_end"] : null,
+                files: { [FILE_EXT]: { path: rel, bytes: flac.length, sha256: sha } },
                 sha256: sha,
             };
             counts[kind] = (counts[kind] ?? 0) + 1;
@@ -213,7 +234,8 @@ export const audio: Command = {
         const doc = {
             format: FORMAT,
             sample_rate_hz: 44100, channels: 2, bits: 16,
-            music_seconds: new PyFloat(musicSeconds), music_fade_seconds: 4,
+            music_rule: MUSIC_RULE,
+            music_seconds: new PyFloat(musicSeconds),
             sfx_voice_rule: "until 1 s of idle output (cap 15 s), trimmed to the audible part + 0.25 s",
             renderer: { ...(AUDIO_RENDERER_SOURCE !== null ? { source: AUDIO_RENDERER_SOURCE } : {}), source_sha256: srcSha, cores: ["vendor/z80", "vendor/ym3438", "vendor/psg"] },
             driver: { rom_offset: "0x" + hex(start, 6), bytes: end - start, bank_pointers: ptrs.map((p) => "0x" + hex(p, 6)), sound_table_rom_offset: "0x" + hex(SOUND_TABLE, 6) },
@@ -223,6 +245,6 @@ export const audio: Command = {
         };
         ctx.writeJson(`${OUT_DIR}/manifest.json`, doc, { ids: idsText, music_seconds: new PyFloat(musicSeconds) });
         const kinds = Object.entries(counts).sort().map(([k, c]) => `${c} ${k}`).join(", ");
-        ctx.say(`audio: ${numbers.length} sound(s) (${kinds}) rendered with the wasm renderer in ${((Date.now() - t0) / 1000).toFixed(1)} s (WAV only)`);
+        ctx.say(`audio: ${numbers.length} sound(s) (${kinds}) rendered with the wasm renderer in ${((Date.now() - t0) / 1000).toFixed(1)} s (FLAC only)`);
     },
 };

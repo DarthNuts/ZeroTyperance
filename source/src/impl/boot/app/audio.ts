@@ -4,7 +4,7 @@ import { VoiceLimiter } from "./voice_limit.js";
 import type { PhraseTag, VoiceMode } from "./voice_limit.js";
 import type { Place, PlaceConstants } from "../../coop/place.js";
 const MANIFEST_URL = "/audio/manifest.json";
-const MANIFEST_FORMAT = "ztassets-audio/1";
+const MANIFEST_FORMATS: readonly string[] = ["ztassets-audio/1", "ztassets-audio/2"];
 const MUSIC_CHANNEL = "music";
 const PLAY_MUSIC_VAR_OPCODE = 5;
 const PLAY_MUSIC_CMD_OPCODE = 16;
@@ -14,13 +14,27 @@ interface ManifestEntry {
     mode: number;
     cmd: string | number;
     var: string | number;
-    files: Partial<Record<"wav" | "ogg" | "mp3", {
+    files: Partial<Record<"flac" | "wav" | "ogg" | "mp3", {
         path: string;
     }>>;
     seconds?: number;
+    loop_start?: number | null;
+    loop_end?: number | null;
+}
+export interface LoopSeconds {
+    readonly start: number;
+    readonly end: number;
+}
+export function tunePosition(elapsed: number, duration: number, loop: LoopSeconds | null): number | null {
+    if (loop === null)
+        return elapsed < duration ? elapsed : null;
+    if (elapsed < loop.end)
+        return elapsed;
+    return loop.start + ((elapsed - loop.start) % (loop.end - loop.start));
 }
 interface AudioManifest {
     format: string;
+    sample_rate_hz?: number;
     sounds: Record<string, ManifestEntry>;
 }
 export interface AudioRequest {
@@ -77,8 +91,8 @@ export class AudioEngine {
             if (!res.ok)
                 throw new Error(`${MANIFEST_URL}: HTTP ${res.status}`);
             const m = (await res.json()) as AudioManifest;
-            if (m.format !== MANIFEST_FORMAT || typeof m.sounds !== "object" || m.sounds === null) {
-                throw new Error(`${MANIFEST_URL}: format ${String(m.format)}, expected ${MANIFEST_FORMAT}`);
+            if (!MANIFEST_FORMATS.includes(m.format) || typeof m.sounds !== "object" || m.sounds === null) {
+                throw new Error(`${MANIFEST_URL}: format ${String(m.format)}, expected ${MANIFEST_FORMATS.join(" or ")}`);
             }
             this.index.clear();
             for (const [name, e] of Object.entries(m.sounds)) {
@@ -127,7 +141,13 @@ export class AudioEngine {
             return null;
         }
         try {
-            this.context = new Ctor();
+            const rate = this.manifest?.sample_rate_hz;
+            try {
+                this.context = typeof rate === "number" && rate > 0 ? new Ctor({ sampleRate: rate }) : new Ctor();
+            }
+            catch {
+                this.context = new Ctor();
+            }
         }
         catch (err) {
             this.note(`sound: no audio context (${err instanceof Error ? err.message : String(err)})`);
@@ -150,8 +170,19 @@ export class AudioEngine {
     }
     private fileUrl(name: string): string | null {
         const files = this.manifest?.sounds[name]?.files;
-        const f = files?.ogg ?? files?.wav;
+        const f = files?.flac ?? (this.loopOf(name) !== null ? files?.wav ?? files?.ogg : files?.ogg ?? files?.wav);
         return f ? `/${f.path}` : null;
+    }
+    private loopOf(name: string): LoopSeconds | null {
+        const m = this.manifest;
+        const e = m?.sounds[name];
+        const rate = m?.sample_rate_hz;
+        if (!e || e.kind !== "music" || typeof rate !== "number" || !(rate > 0))
+            return null;
+        const a = e.loop_start, b = e.loop_end;
+        if (typeof a !== "number" || typeof b !== "number" || !(a >= 0 && b > a))
+            return null;
+        return { start: a / rate, end: b / rate };
     }
     private buffer(name: string): Promise<AudioBuffer | null> {
         const cached = this.decoded.get(name);
@@ -284,13 +315,14 @@ export class AudioEngine {
         const ctx = this.context;
         const m = this.music;
         if (m !== null) {
-            let offset = 0;
+            let offset: number | null = 0;
             if (m.startedAt !== null && ctx) {
                 const buf = this.playing.get(MUSIC_CHANNEL)?.buffer;
                 const elapsed = Math.max(0, ctx.currentTime - m.startedAt);
-                offset = buf && buf.duration > 0 ? elapsed % buf.duration : 0;
+                offset = buf && buf.duration > 0 ? tunePosition(elapsed, buf.duration, this.loopOf(m.name)) : 0;
             }
-            this.pausedMusic = { name: m.name, offset };
+            if (offset !== null)
+                this.pausedMusic = { name: m.name, offset };
         }
         for (const ch of [...this.playing.keys(), MUSIC_CHANNEL])
             this.stopChannel(ch);
@@ -306,7 +338,8 @@ export class AudioEngine {
         if (p !== null)
             this.play(MUSIC_CHANNEL, p.name, true, `music resumed (${p.name})`, p.offset);
     }
-    private play(channel: string, name: string, loop: boolean, what: string, offset = 0, place?: Place): void {
+    private play(channel: string, name: string, music: boolean, what: string, offset = 0, place?: Place): void {
+        const loop = music ? this.loopOf(name) : null;
         if (this.paused && channel === MUSIC_CHANNEL) {
             this.pausedMusic = { name, offset: 0 };
             this.music = null;
@@ -320,14 +353,20 @@ export class AudioEngine {
         const my = this.serial.get(channel)!;
         if (channel === MUSIC_CHANNEL)
             this.music = { name, startedAt: null };
-        this.played(`sound: ${what} -> ${name}${loop ? " (music, loops)" : ""}`);
+        this.played(`sound: ${what} -> ${name}${loop !== null ? " (music, loops)" : music ? " (music, plays once)" : ""}`);
         this.buffer(name)
             .then((buffer) => {
             if (buffer === null || my !== this.serial.get(channel))
                 return;
             const src = ctx.createBufferSource();
             src.buffer = buffer;
-            src.loop = loop;
+            if (loop !== null) {
+                src.loop = true;
+                src.loopStart = loop.start;
+                src.loopEnd = loop.end;
+            }
+            else
+                src.loop = false;
             this.connectPlaced(ctx, src, place);
             src.onended = () => {
                 if (this.playing.get(channel) === src) {

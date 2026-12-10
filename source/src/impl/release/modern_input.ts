@@ -58,6 +58,14 @@ export function modernCapsFrom(doc: unknown): ModernCaps {
     };
     return { original: get("MODERN.TURN_CAP_ORIGINAL"), fast: get("MODERN.TURN_CAP_FAST"), mouseTurnMax: get("MODERN.MOUSE_TURN_MAX") };
 }
+const TOUCH_PREFIX = "Touch:";
+export const touchCode = (a: ModernAction): string => TOUCH_PREFIX + a;
+function touchActionOf(code: string): ModernAction | null {
+    if (!code.startsWith(TOUCH_PREFIX))
+        return null;
+    const a = code.slice(TOUCH_PREFIX.length) as ModernAction;
+    return MODERN_ACTIONS.includes(a) ? a : null;
+}
 export interface ModernMouseSettings {
     sensitivity: number;
     accel: number;
@@ -120,10 +128,13 @@ export class ModernInputState {
         return code;
     }
     private actionsOf(code: string): ModernAction[] {
+        const t = touchActionOf(code);
+        if (t !== null)
+            return [t];
         return MODERN_ACTIONS.filter((a) => this.cfg.bindings[a].includes(code) || this.padCodeOf(a) === code);
     }
     private isPause(code: string): boolean {
-        return this.cfg.bindings.pause.includes(code) || this.padCodeOf("pause") === code;
+        return code === touchCode("pause") || this.cfg.bindings.pause.includes(code) || this.padCodeOf("pause") === code;
     }
     private dropPad(): void {
         for (const code of this.padHeld)
@@ -202,6 +213,13 @@ export class ModernInputState {
         return tap || this.cfg.bindings.pause.some((code) => this.held.has(code)) || (padPause !== null && this.held.has(padPause));
     }
     release(code: string): void { this.held.delete(code); }
+    touch(a: ModernAction, down: boolean, stepsRun = true): void {
+        if (down)
+            this.press(touchCode(a), stepsRun);
+        else
+            this.release(touchCode(a));
+    }
+    tap(a: ModernAction, stepsRun = true): void { this.touch(a, true, stepsRun); this.touch(a, false, stepsRun); }
     wheel(deltaY: number, stepsRun = true): void {
         const code = wheelCode(deltaY);
         if (code === null)
@@ -236,6 +254,9 @@ export class ModernInputState {
         for (const code of this.cfg.bindings[a])
             if (this.held.has(code) || this.latched.has(code) || this.pulses.has(code))
                 return true;
+        const touch = touchCode(a);
+        if (this.held.has(touch) || this.latched.has(touch))
+            return true;
         const pad = this.padCodeOf(a);
         return pad !== null && (this.held.has(pad) || this.latched.has(pad));
     }

@@ -25,7 +25,7 @@ the results in the browser's storage. What it ships besides its code is the engi
 damage and the like, written as numbers) and the frame timing of the attract demos as measured on a console. To use
 your own copy of the ROM image instead, install with `ZT_NO_ROM=1` and pick it in the page.
 
-Version 0.3.4.
+Version 0.3.6.
 
 ## What it adds
 
@@ -41,6 +41,12 @@ The game plays as on the console. Around it ZeroTyperance adds:
   walk and strafe, the mouse to turn, fire and switch items, or a gamepad's two sticks). Every key and every gamepad
   button can be rebound on the Input page's Keyboard and Gamepad pages; the Gamepad page also picks the gamepad when
   more than one device is connected.
+- **Phones and tablets**: open this computer's address with the same port in the phone's browser, on the same network
+  (the Co-op page shows it once you host a room; for example `http://192.168.1.20:8802/`). The touch controls follow
+  the Controls choice: Original's pad and buttons, or Modern's stick, four buttons, the HUD's cards, map and ID card as
+  buttons and a drag to turn; a full screen button (on an iPhone, which has no full screen for pages: Share > Add to
+  Home Screen). On an iPhone or iPad the browser can run a page from a plain `http://` address without its JavaScript
+  compiler (seen on an iPhone with iOS 27), and then the first extraction there takes much longer than on a computer.
 - **Online co-op** (beta) for two players over your local network or the internet (see Co-op below).
 - **Passwords** (yours are kept for a quick start), **save states**, ten **cheat** switches and a game speed switch.
 - **Voice mode**: how often the announcer may repeat itself.
@@ -50,10 +56,10 @@ The game plays as on the console. Around it ZeroTyperance adds:
 
 **Windows:** from the [latest release](https://github.com/DarthNuts/ZeroTyperance/releases/latest) download
 
-- **`ZeroTyperance-0.3.4-setup.exe`**, the installer: no administrator rights; it installs into
+- **`ZeroTyperance-0.3.6-setup.exe`**, the installer: no administrator rights; it installs into
   `%LOCALAPPDATA%\Programs\ZeroTyperance`, adds a Start menu entry (and, if you tick it, a desktop shortcut) and an
   entry in Settings → Apps for uninstalling. Running a newer setup later updates the game.
-- or **`ZeroTyperance-0.3.4-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
+- or **`ZeroTyperance-0.3.6-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
   `ZeroTyperance.exe` in its folder.
 
 Both include Node.js 24.22.2 and download the ROM image (see above) when installed or first started. The files
