@@ -93,6 +93,16 @@ export class NewGameSession {
         this.charsel.driver = charselSoundDriver(env.sounds);
         this.run?.rebuildAfterLoad();
     }
+    stateMusic() {
+        const run = this.run;
+        if (run === null)
+            return [];
+        const st = run.state;
+        const o = st.world.options.sound;
+        const out = [];
+        soundRequest(soundDriverPowerOn(), st.env.sounds, st.world.level.episode.value, { musicOn: o.music, sfxOn: o.sfx, voiceOn: o.pcm_voice, announcing: st.message.announcing !== null, delayTimer: st.hidden.delayTimer }, (e) => out.push(e));
+        return out;
+    }
     get k() {
         return this.run?.k ?? 0;
     }

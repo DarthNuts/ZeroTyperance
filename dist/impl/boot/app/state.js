@@ -26,6 +26,20 @@ export function loadCore(text, k) {
     out.session.rebuildAfterLoad();
     return out;
 }
+export function loadSound(session, engine, play, rule037 = false, later = null) {
+    engine.stopAll();
+    const music = rule037 ? (session.run?.startMusic ?? []) : session.stateMusic();
+    if (music.length > 0)
+        play(music, "state load");
+    else
+        engine.endTick();
+    if (music.length > 0 && engine.loaded === false && later !== null && !rule037) {
+        void later.ready.then(() => {
+            if (engine.loaded !== false && later.still())
+                play(music, "state load (the sounds have loaded)");
+        }, () => undefined);
+    }
+}
 export function freezeCore(state, k, memo) {
     return freezeGraph(state, externalsOf(k), memo);
 }

@@ -36,7 +36,7 @@ import { PasswordCore } from "../../password/core.js";
 import { makeDecoder, passwordCodecFrom } from "../../password/codec.js";
 import { getHost } from "./host.js";
 import { quickViewOf } from "./quick_view.js";
-import { canSave, loadCore, saveCore } from "./state.js";
+import { canSave, loadCore, loadSound, saveCore } from "./state.js";
 import { passwordOfRunningState } from "./password_now.js";
 import { setCheatRules } from "../../tick/cheats.js";
 import { modernPadByte, setModern } from "../../modern/api.js";
@@ -242,7 +242,8 @@ export function startCore(makeDebug) {
         const bundle = bootResult.value;
         const C = bundle.constants;
         engine.onPlay = (text) => logLine(text);
-        void engine.load().then(() => {
+        const engineReady = engine.load();
+        void engineReady.then(() => {
             if (!engine.loaded)
                 return;
             const pair = [
@@ -1004,12 +1005,8 @@ export function startCore(makeDebug) {
                     lastCram = "";
                     latched.clear();
                     bannerBox.hidden = true;
-                    engine.stopAll();
-                    const music = newGame.run?.startMusic ?? [];
-                    if (music.length > 0)
-                        playSounds(music, "state load");
-                    else
-                        engine.endTick();
+                    const loadedGame = newGame;
+                    loadSound(newGame, engine, (events, label) => playSounds(events, label), false, { ready: engineReady, still: () => newGame === loadedGame && phase === "newgame" });
                     drawIndexed(newGame.picture());
                     logLine(`-- state loaded: episode ${newGame.episode} floor ${newGame.floor}, iteration ${newGame.k} --`);
                     updateStatus();

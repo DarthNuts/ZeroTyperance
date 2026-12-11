@@ -155,7 +155,7 @@ export async function mountRelease(container, deps) {
     }, () => {
         if (fsOffer() === "offered" && !document.fullscreenElement)
             toggleFullscreen();
-    });
+    }, (id) => mouseAtt.touchCaptured(id));
     let touchKey = "";
     const touchFrame = () => {
         const shown = game.running && !menuOpen && touchVis.visible;

@@ -17,11 +17,23 @@ export async function requestCapture(target, raw) {
     catch { }
     return "plain";
 }
+export function clickCaptures(click, pressType) {
+    if (click.isTrusted === false)
+        return false;
+    const own = typeof click.pointerType === "string" && click.pointerType !== "" ? click.pointerType : null;
+    return (own ?? pressType) === "mouse";
+}
 export function attachMouse(target, mouse, active, onEscape, hooks = {}) {
     const doc = target.ownerDocument;
     let locked = false;
     let wantRelease = false;
-    const onClick = () => {
+    let pressType = null;
+    const capturedTouches = new Set();
+    const onClick = (e) => {
+        const mouseClick = hooks.rule037 === true || clickCaptures(e, pressType);
+        pressType = null;
+        if (!mouseClick)
+            return;
         if (!mouse.enabled || !active() || doc.pointerLockElement === target)
             return;
         void requestCapture(target, hooks.raw?.() ?? false).then((m) => hooks.onMode?.(m));
@@ -61,12 +73,33 @@ export function attachMouse(target, mouse, active, onEscape, hooks = {}) {
         if (locked)
             e.preventDefault();
     };
+    const onPress = (e) => {
+        const p = e;
+        pressType = typeof p.pointerType === "string" ? p.pointerType : null;
+        if (hooks.rule037 === true || p.pointerType !== "touch")
+            return;
+        if (locked || doc.pointerLockElement === target) {
+            if (typeof p.pointerId === "number")
+                capturedTouches.add(p.pointerId);
+            release();
+        }
+    };
+    const onPressEnd = (e) => {
+        const id = e.pointerId;
+        if (typeof id === "number")
+            capturedTouches.delete(id);
+    };
+    const onAnyClick = () => { pressType = null; };
     target.addEventListener("click", onClick);
     doc.addEventListener("pointerlockchange", onLockChange);
     doc.addEventListener("mousemove", onMove);
     doc.addEventListener("mousedown", onDown);
     doc.addEventListener("mouseup", onUp);
     doc.addEventListener("contextmenu", onContext);
+    doc.addEventListener("pointerdown", onPress, true);
+    doc.addEventListener("pointerup", onPressEnd);
+    doc.addEventListener("pointercancel", onPressEnd);
+    doc.addEventListener("click", onAnyClick);
     const release = () => {
         if (doc.pointerLockElement === target) {
             wantRelease = true;
@@ -92,6 +125,7 @@ export function attachMouse(target, mouse, active, onEscape, hooks = {}) {
         },
         release,
         get locked() { return locked; },
+        touchCaptured(pointerId) { return capturedTouches.has(pointerId); },
         detach() {
             release();
             target.removeEventListener("click", onClick);
@@ -100,6 +134,10 @@ export function attachMouse(target, mouse, active, onEscape, hooks = {}) {
             doc.removeEventListener("mousedown", onDown);
             doc.removeEventListener("mouseup", onUp);
             doc.removeEventListener("contextmenu", onContext);
+            doc.removeEventListener("pointerdown", onPress, true);
+            doc.removeEventListener("pointerup", onPressEnd);
+            doc.removeEventListener("pointercancel", onPressEnd);
+            doc.removeEventListener("click", onAnyClick);
         },
     };
 }
