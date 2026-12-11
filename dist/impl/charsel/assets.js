@@ -1,0 +1,9 @@
+export const CARD_SCREEN_PREFIX = "charcard_";
+export const OVERLAY_SCREEN = "charsel_overlay";
+export const BANK_BLOCK = "charsel_bank";
+export const TILE_BLOCK = "charsel_tile";
+export const POOL_BLOCK = "charsel_pool";
+export const LAYOUT_DOC = ["charsel", "layout.json"];
+export const STRINGS_GROUP = "character_cards";
+export const TEXT_FONT = "main";
+export const CHARSEL_BUNDLE_FORMAT = "zt-charsel-bundle/1";

@@ -1,0 +1,139 @@
+export const APP_DATA_FORMAT = "zt-spec-data/1";
+export const APP_SPEC = "ZT-APP-RELEASE";
+export const APP_DATA_URL = "release_constants.json";
+export const APP_VERSION_ID = "APP.VERSION";
+export const UNVERSIONED = "0.0.0-unversioned";
+export const COOP_SERVER_ID = "APP.COOP_SERVER";
+export function isCoopServerAddress(v) {
+    return /^wss?:\/\/[^/?#\s]+(?:[/?#]\S*)?$/i.test(v);
+}
+function coopServer(v) {
+    if (typeof v !== "string" || (v !== "" && !isCoopServerAddress(v)))
+        throw new Error(`app_release.json: ${COOP_SERVER_ID} is neither empty nor a ws:// / wss:// address`);
+    return v;
+}
+function touchMode(v) {
+    if (v !== "auto" && v !== "on" && v !== "off")
+        throw new Error(`app_release.json: APP.TOUCH.DEFAULT ${v}`);
+    return v;
+}
+export function appConstantsFrom(doc) {
+    const d = doc;
+    if (!d || typeof d !== "object")
+        throw new Error("app_release.json: not an object");
+    if (d.format !== APP_DATA_FORMAT)
+        throw new Error(`app_release.json: format ${String(d.format)}`);
+    if (d.spec !== APP_SPEC)
+        throw new Error(`app_release.json: spec ${String(d.spec)}`);
+    if (!Array.isArray(d.constants))
+        throw new Error("app_release.json: no constants array");
+    const byId = new Map();
+    for (const c of d.constants) {
+        if (typeof c.id !== "string" || !c.id.startsWith("APP."))
+            throw new Error("app_release.json: a constant without an APP.* id");
+        byId.set(c.id, c.value);
+    }
+    const int = (id) => {
+        const v = byId.get(id);
+        if (typeof v !== "number" || !Number.isInteger(v))
+            throw new Error(`app_release.json: ${id} is not an integer`);
+        return v;
+    };
+    const num = (id) => {
+        const v = byId.get(id);
+        if (typeof v !== "number" || !Number.isFinite(v))
+            throw new Error(`app_release.json: ${id} is not a number`);
+        return v;
+    };
+    const name = (id) => {
+        const v = byId.get(id);
+        if (typeof v !== "string" || v === "")
+            throw new Error(`app_release.json: ${id} is not a name`);
+        return v;
+    };
+    const list = (id) => {
+        const v = byId.get(id);
+        if (!Array.isArray(v) || v.length === 0 || v.some((x) => typeof x !== "string" || x === ""))
+            throw new Error(`app_release.json: ${id} is not a list of bindings`);
+        return Object.freeze([...v]);
+    };
+    return Object.freeze({
+        title: name("APP.TITLE"),
+        notice: name("APP.NOTICE"),
+        appVersion: byId.has(APP_VERSION_ID) ? name(APP_VERSION_ID) : UNVERSIONED,
+        coopServer: coopServer(byId.get(COOP_SERVER_ID)),
+        rom: Object.freeze({ bundled: name("APP.ROM.BUNDLED"), bundledNote: name("APP.ROM.BUNDLED_NOTE"), zipMax: int("APP.ROM.ZIP_MAX"), crc32: name("APP.ROM.CRC32"), pickNote: name("APP.ROM.PICK_NOTE") }),
+        romSize: int("APP.ROM.SIZE"),
+        assetsDb: name("APP.STORE.ASSETS_DB"),
+        settingsKey: name("APP.STORE.SETTINGS_KEY"),
+        speed: Object.freeze({
+            originalBlanks: int("APP.SPEED.ORIGINAL_BLANKS"),
+            customMin: int("APP.SPEED.CUSTOM_MIN"),
+            customMax: int("APP.SPEED.CUSTOM_MAX"),
+            customDefault: int("APP.SPEED.CUSTOM_DEFAULT"),
+        }),
+        keys: Object.freeze({
+            up: name("APP.KEYS.UP"), down: name("APP.KEYS.DOWN"), left: name("APP.KEYS.LEFT"), right: name("APP.KEYS.RIGHT"),
+            a: name("APP.KEYS.A"), b: name("APP.KEYS.B"), c: name("APP.KEYS.C"), start: name("APP.KEYS.START"),
+            menu: name("APP.KEYS.MENU"), fullscreen: name("APP.KEYS.FULLSCREEN"), mute: name("APP.KEYS.MUTE"),
+            stateSave: name("APP.KEYS.STATE_SAVE"), stateLoad: name("APP.KEYS.STATE_LOAD"), savePassword: name("APP.KEYS.SAVE_PASSWORD"), renderer: name("APP.KEYS.RENDERER"), layout: name("APP.KEYS.LAYOUT"), moment: name("APP.KEYS.MOMENT"), motionLog: name("APP.KEYS.MOTIONLOG"),
+        }),
+        pw: Object.freeze({ slots: int("APP.PW.SLOTS"), noticeMs: int("APP.PW.NOTICE_MS") }),
+        mouse: Object.freeze({
+            sensMin: int("APP.MOUSE.SENS_MIN"), sensMax: int("APP.MOUSE.SENS_MAX"), sensDefault: int("APP.MOUSE.SENS_DEFAULT"),
+            drain: int("APP.MOUSE.DRAIN"), capBlanks: int("APP.MOUSE.CAP_BLANKS"),
+            spikeRefMs: int("APP.MOUSE.SPIKE_REF_MS"), spikeMinCounts: int("APP.MOUSE.SPIKE_MIN_COUNTS"), spikeRateFactor: int("APP.MOUSE.SPIKE_RATE_FACTOR"), spikeConfirmDiv: int("APP.MOUSE.SPIKE_CONFIRM_DIV"),
+        }),
+        state: Object.freeze({ slots: int("APP.STATE.SLOTS"), format: int("APP.STATE.FORMAT"), db: name("APP.STORE.STATES_DB") }),
+        pad: Object.freeze({
+            up: int("APP.PAD.UP"), down: int("APP.PAD.DOWN"), left: int("APP.PAD.LEFT"), right: int("APP.PAD.RIGHT"),
+            a: int("APP.PAD.A"), b: int("APP.PAD.B"), c: int("APP.PAD.C"), start: int("APP.PAD.START"), menu: int("APP.PAD.MENU"),
+            stickDeadZone: num("APP.PAD.STICK_DEADZONE"), trigger: num("APP.PAD.TRIGGER"),
+        }),
+        modern: Object.freeze({
+            keys: Object.freeze({
+                forward: list("APP.MODERN.KEYS.FORWARD"), back: list("APP.MODERN.KEYS.BACK"),
+                strafeLeft: list("APP.MODERN.KEYS.STRAFE_LEFT"), strafeRight: list("APP.MODERN.KEYS.STRAFE_RIGHT"),
+                turnLeft: list("APP.MODERN.KEYS.TURN_LEFT"), turnRight: list("APP.MODERN.KEYS.TURN_RIGHT"),
+                jump: list("APP.MODERN.KEYS.JUMP"), crouch: list("APP.MODERN.KEYS.CROUCH"), fire: list("APP.MODERN.KEYS.FIRE"),
+                nextItem: list("APP.MODERN.KEYS.NEXT_ITEM"), prevItem: list("APP.MODERN.KEYS.PREV_ITEM"),
+                slot1: list("APP.MODERN.KEYS.SLOT_1"), slot2: list("APP.MODERN.KEYS.SLOT_2"), slot3: list("APP.MODERN.KEYS.SLOT_3"),
+                slot4: list("APP.MODERN.KEYS.SLOT_4"), slot5: list("APP.MODERN.KEYS.SLOT_5"), pause: list("APP.MODERN.KEYS.PAUSE"),
+            }),
+            mouse: Object.freeze({
+                sensMin: int("APP.MODERN.MOUSE.SENS_MIN"), sensMax: int("APP.MODERN.MOUSE.SENS_MAX"),
+                sensDefault: int("APP.MODERN.MOUSE.SENS_DEFAULT"), smoothMax: int("APP.MODERN.MOUSE.SMOOTH_MAX"),
+            }),
+            turnBacklogSteps: int("APP.MODERN.TURN_BACKLOG_STEPS"),
+            pad: Object.freeze({
+                forward: name("APP.MODERN.PAD.FORWARD"), back: name("APP.MODERN.PAD.BACK"),
+                strafeLeft: name("APP.MODERN.PAD.STRAFE_LEFT"), strafeRight: name("APP.MODERN.PAD.STRAFE_RIGHT"),
+                turnLeft: name("APP.MODERN.PAD.TURN_LEFT"), turnRight: name("APP.MODERN.PAD.TURN_RIGHT"),
+                jump: name("APP.MODERN.PAD.JUMP"), crouch: name("APP.MODERN.PAD.CROUCH"), fire: name("APP.MODERN.PAD.FIRE"),
+                nextItem: name("APP.MODERN.PAD.NEXT"), prevItem: name("APP.MODERN.PAD.PREV"),
+                slot1: name("APP.MODERN.PAD.SLOT1"), slot2: name("APP.MODERN.PAD.SLOT2"), slot3: name("APP.MODERN.PAD.SLOT3"),
+                slot4: name("APP.MODERN.PAD.SLOT4"), slot5: name("APP.MODERN.PAD.SLOT5"), pause: name("APP.MODERN.PAD.PAUSE"),
+            }),
+            padTurnDeadZone: num("APP.MODERN.PAD.TURN_DEADZONE"),
+            stickSpeed: Object.freeze({ def: int("APP.MODERN.STICK_SPEED.DEFAULT"), min: int("APP.MODERN.STICK_SPEED.MIN"), max: int("APP.MODERN.STICK_SPEED.MAX"), step: int("APP.MODERN.STICK_SPEED.STEP") }),
+        }),
+        motionLogBobUnits: int("APP.MOTIONLOG.BOB_UNITS"),
+        touch: Object.freeze({
+            default: touchMode(name("APP.TOUCH.DEFAULT")),
+            dpadSize: num("APP.TOUCH.DPAD_SIZE"), dpadDeadzone: num("APP.TOUCH.DPAD_DEADZONE"), buttonSize: num("APP.TOUCH.BUTTON_SIZE"),
+            margin: num("APP.TOUCH.MARGIN"), opacity: num("APP.TOUCH.OPACITY"),
+            landscapeRatio: num("APP.TOUCH.LANDSCAPE_RATIO"), dpadSizeLandscape: num("APP.TOUCH.DPAD_SIZE_LANDSCAPE"), buttonSizeLandscape: num("APP.TOUCH.BUTTON_SIZE_LANDSCAPE"),
+            diamondSpread: num("APP.TOUCH.DIAMOND_SPREAD"), turnCountsPerWidth: num("APP.TOUCH.TURN_COUNTS_PER_WIDTH"), areaDeadzone: num("APP.TOUCH.AREA_DEADZONE"),
+        }),
+        slides: slidesFrom(list("APP.SLIDES.TITLES"), list("APP.SLIDES.TEXTS"), int("APP.SLIDES.MS")),
+        extract: Object.freeze({ startWaitMs: int("APP.EXTRACT.START_WAIT_MS"), estimateAfter: int("APP.EXTRACT.ESTIMATE_AFTER"), slowMs: int("APP.EXTRACT.SLOW_MS") }),
+        audio: Object.freeze({ volumeDefault: int("APP.AUDIO.VOLUME_DEFAULT"), volumeMax: int("APP.AUDIO.VOLUME_MAX"), volumeStep: int("APP.AUDIO.VOLUME_STEP") }),
+    });
+}
+function slidesFrom(titles, texts, ms) {
+    if (titles.length !== texts.length)
+        throw new Error(`app_release.json: APP.SLIDES.TITLES has ${titles.length} titles, APP.SLIDES.TEXTS ${texts.length} texts`);
+    if (ms <= 0)
+        throw new Error("app_release.json: APP.SLIDES.MS is not positive");
+    return Object.freeze({ titles, texts, ms });
+}

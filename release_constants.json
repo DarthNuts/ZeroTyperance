@@ -1,0 +1,557 @@
+{
+ "format": "zt-spec-data/1",
+ "spec": "ZT-APP-RELEASE",
+ "name": "app_release",
+ "constants": [
+  {
+   "id": "APP.TITLE",
+   "value": "ZeroTyperance"
+  },
+  {
+   "id": "APP.NOTICE",
+   "value": "An unofficial engine for Zero Tolerance (Sega Mega Drive / Genesis, 1994). It needs your own ROM image and is not affiliated with Sega, Technopop or Accolade."
+  },
+  {
+   "id": "APP.ROM.BUNDLED",
+   "value": "rom.bin"
+  },
+  {
+   "id": "APP.ROM.BUNDLED_NOTE",
+   "value": "Using the original ROM image, made royalty-free for distribution by its copyright owner (technopop.net). Cancel to pick your own."
+  },
+  {
+   "id": "APP.ROM.ZIP_MAX",
+   "value": 268435456
+  },
+  {
+   "id": "APP.ROM.CRC32",
+   "value": "23f603f5"
+  },
+  {
+   "id": "APP.ROM.PICK_NOTE",
+   "value": "Pick or drop your ROM image, or a .zip archive that holds it: .bin, .gen, .md, .smd or .zip."
+  },
+  {
+   "id": "APP.COOP_SERVER",
+   "value": "wss://85.235.151.36:47811/coop"
+  },
+  {
+   "id": "APP.SPEED.ORIGINAL_BLANKS",
+   "value": 5
+  },
+  {
+   "id": "APP.SPEED.CUSTOM_MIN",
+   "value": 1
+  },
+  {
+   "id": "APP.SPEED.CUSTOM_MAX",
+   "value": 60
+  },
+  {
+   "id": "APP.SPEED.CUSTOM_DEFAULT",
+   "value": 20
+  },
+  {
+   "id": "APP.ROM.SIZE",
+   "value": 2097152
+  },
+  {
+   "id": "APP.KEYS.A",
+   "value": "KeyZ"
+  },
+  {
+   "id": "APP.KEYS.B",
+   "value": "KeyX"
+  },
+  {
+   "id": "APP.KEYS.C",
+   "value": "KeyC"
+  },
+  {
+   "id": "APP.STORE.SETTINGS_KEY",
+   "value": "zt.release.settings"
+  },
+  {
+   "id": "APP.STORE.ASSETS_DB",
+   "value": "zt-assets"
+  },
+  {
+   "id": "APP.KEYS.UP",
+   "value": "ArrowUp"
+  },
+  {
+   "id": "APP.KEYS.DOWN",
+   "value": "ArrowDown"
+  },
+  {
+   "id": "APP.KEYS.LEFT",
+   "value": "ArrowLeft"
+  },
+  {
+   "id": "APP.KEYS.RIGHT",
+   "value": "ArrowRight"
+  },
+  {
+   "id": "APP.KEYS.START",
+   "value": "Enter"
+  },
+  {
+   "id": "APP.KEYS.MENU",
+   "value": "Escape"
+  },
+  {
+   "id": "APP.KEYS.FULLSCREEN",
+   "value": "F11"
+  },
+  {
+   "id": "APP.KEYS.MUTE",
+   "value": "KeyM"
+  },
+  {
+   "id": "APP.PAD.A",
+   "value": 2
+  },
+  {
+   "id": "APP.PAD.B",
+   "value": 0
+  },
+  {
+   "id": "APP.PAD.C",
+   "value": 1
+  },
+  {
+   "id": "APP.PAD.START",
+   "value": 9
+  },
+  {
+   "id": "APP.PAD.MENU",
+   "value": 8
+  },
+  {
+   "id": "APP.PAD.UP",
+   "value": 12
+  },
+  {
+   "id": "APP.PAD.DOWN",
+   "value": 13
+  },
+  {
+   "id": "APP.PAD.LEFT",
+   "value": 14
+  },
+  {
+   "id": "APP.PAD.RIGHT",
+   "value": 15
+  },
+  {
+   "id": "APP.PAD.STICK_DEADZONE",
+   "value": 0.5
+  },
+  {
+   "id": "APP.AUDIO.VOLUME_DEFAULT",
+   "value": 80
+  },
+  {
+   "id": "APP.AUDIO.VOLUME_MAX",
+   "value": 100
+  },
+  {
+   "id": "APP.AUDIO.VOLUME_STEP",
+   "value": 5
+  },
+  {
+   "id": "APP.TOUCH.DEFAULT",
+   "value": "auto"
+  },
+  {
+   "id": "APP.TOUCH.DPAD_SIZE",
+   "value": 0.36
+  },
+  {
+   "id": "APP.TOUCH.DPAD_DEADZONE",
+   "value": 0.2
+  },
+  {
+   "id": "APP.TOUCH.BUTTON_SIZE",
+   "value": 0.13
+  },
+  {
+   "id": "APP.TOUCH.MARGIN",
+   "value": 0.04
+  },
+  {
+   "id": "APP.TOUCH.OPACITY",
+   "value": 0.35
+  },
+  {
+   "id": "APP.TOUCH.LANDSCAPE_RATIO",
+   "value": 1.3
+  },
+  {
+   "id": "APP.TOUCH.DPAD_SIZE_LANDSCAPE",
+   "value": 0.45
+  },
+  {
+   "id": "APP.TOUCH.BUTTON_SIZE_LANDSCAPE",
+   "value": 0.2
+  },
+  {
+   "id": "APP.TOUCH.DIAMOND_SPREAD",
+   "value": 0.9
+  },
+  {
+   "id": "APP.TOUCH.TURN_COUNTS_PER_WIDTH",
+   "value": 10240
+  },
+  {
+   "id": "APP.TOUCH.AREA_DEADZONE",
+   "value": 0.04
+  },
+  {
+   "id": "APP.EXTRACT.START_WAIT_MS",
+   "value": 10000
+  },
+  {
+   "id": "APP.EXTRACT.ESTIMATE_AFTER",
+   "value": 3
+  },
+  {
+   "id": "APP.EXTRACT.SLOW_MS",
+   "value": 120000
+  },
+  {
+   "id": "APP.KEYS.STATE_SAVE",
+   "value": "F5"
+  },
+  {
+   "id": "APP.KEYS.STATE_LOAD",
+   "value": "F8"
+  },
+  {
+   "id": "APP.STATE.SLOTS",
+   "value": 10
+  },
+  {
+   "id": "APP.STATE.FORMAT",
+   "value": 1
+  },
+  {
+   "id": "APP.STORE.STATES_DB",
+   "value": "zt-states"
+  },
+  {
+   "id": "APP.KEYS.SAVE_PASSWORD",
+   "value": "F7"
+  },
+  {
+   "id": "APP.KEYS.RENDERER",
+   "value": "F9"
+  },
+  {
+   "id": "APP.KEYS.MOMENT",
+   "value": "F2"
+  },
+  {
+   "id": "APP.KEYS.MOTIONLOG",
+   "value": "F4"
+  },
+  {
+   "id": "APP.KEYS.LAYOUT",
+   "value": "F10"
+  },
+  {
+   "id": "APP.PW.SLOTS",
+   "value": 41
+  },
+  {
+   "id": "APP.PW.NOTICE_MS",
+   "value": 2000
+  },
+  {
+   "id": "APP.MOUSE.SENS_MIN",
+   "value": 1
+  },
+  {
+   "id": "APP.MOUSE.SENS_MAX",
+   "value": 64
+  },
+  {
+   "id": "APP.MOUSE.SENS_DEFAULT",
+   "value": 4
+  },
+  {
+   "id": "APP.MOUSE.DRAIN",
+   "value": 64
+  },
+  {
+   "id": "APP.MOUSE.CAP_BLANKS",
+   "value": 30
+  },
+  {
+   "id": "APP.MOUSE.SPIKE_REF_MS",
+   "value": 100
+  },
+  {
+   "id": "APP.MOUSE.SPIKE_MIN_COUNTS",
+   "value": 200
+  },
+  {
+   "id": "APP.MOUSE.SPIKE_RATE_FACTOR",
+   "value": 3
+  },
+  {
+   "id": "APP.MOUSE.SPIKE_CONFIRM_DIV",
+   "value": 3
+  },
+  {
+   "id": "APP.MODERN.TURN_BACKLOG_STEPS",
+   "value": 6
+  },
+  {
+   "id": "APP.MOTIONLOG.BOB_UNITS",
+   "value": 2
+  },
+  {
+   "id": "APP.MODERN.KEYS.FORWARD",
+   "value": [
+    "KeyW"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.BACK",
+   "value": [
+    "KeyS"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.STRAFE_LEFT",
+   "value": [
+    "KeyA"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.STRAFE_RIGHT",
+   "value": [
+    "KeyD"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.TURN_LEFT",
+   "value": [
+    "ArrowLeft"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.TURN_RIGHT",
+   "value": [
+    "ArrowRight"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.JUMP",
+   "value": [
+    "Space"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.CROUCH",
+   "value": [
+    "KeyC"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.FIRE",
+   "value": [
+    "Mouse0"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.NEXT_ITEM",
+   "value": [
+    "Mouse2",
+    "WheelDown"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.PREV_ITEM",
+   "value": [
+    "WheelUp"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.SLOT_1",
+   "value": [
+    "Digit1"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.SLOT_2",
+   "value": [
+    "Digit2"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.SLOT_3",
+   "value": [
+    "Digit3"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.SLOT_4",
+   "value": [
+    "Digit4"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.SLOT_5",
+   "value": [
+    "Digit5"
+   ]
+  },
+  {
+   "id": "APP.MODERN.KEYS.PAUSE",
+   "value": [
+    "Enter",
+    "KeyP"
+   ]
+  },
+  {
+   "id": "APP.MODERN.PAD.FORWARD",
+   "value": "LeftStickUp"
+  },
+  {
+   "id": "APP.MODERN.PAD.BACK",
+   "value": "LeftStickDown"
+  },
+  {
+   "id": "APP.MODERN.PAD.STRAFE_LEFT",
+   "value": "LeftStickLeft"
+  },
+  {
+   "id": "APP.MODERN.PAD.STRAFE_RIGHT",
+   "value": "LeftStickRight"
+  },
+  {
+   "id": "APP.MODERN.PAD.TURN_LEFT",
+   "value": "RightStickLeft"
+  },
+  {
+   "id": "APP.MODERN.PAD.TURN_RIGHT",
+   "value": "RightStickRight"
+  },
+  {
+   "id": "APP.MODERN.PAD.JUMP",
+   "value": "Pad0"
+  },
+  {
+   "id": "APP.MODERN.PAD.CROUCH",
+   "value": "Pad1"
+  },
+  {
+   "id": "APP.MODERN.PAD.FIRE",
+   "value": "Pad7"
+  },
+  {
+   "id": "APP.MODERN.PAD.NEXT",
+   "value": "Pad5"
+  },
+  {
+   "id": "APP.MODERN.PAD.PREV",
+   "value": "Pad4"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT1",
+   "value": "Pad12"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT2",
+   "value": "Pad14"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT3",
+   "value": "Pad3"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT4",
+   "value": "Pad15"
+  },
+  {
+   "id": "APP.MODERN.PAD.SLOT5",
+   "value": "Pad13"
+  },
+  {
+   "id": "APP.MODERN.PAD.PAUSE",
+   "value": "Pad9"
+  },
+  {
+   "id": "APP.MODERN.PAD.TURN_DEADZONE",
+   "value": 0.2
+  },
+  {
+   "id": "APP.PAD.TRIGGER",
+   "value": 0.5
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.DEFAULT",
+   "value": 100
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.MIN",
+   "value": 25
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.MAX",
+   "value": 400
+  },
+  {
+   "id": "APP.MODERN.STICK_SPEED.STEP",
+   "value": 25
+  },
+  {
+   "id": "APP.MODERN.MOUSE.SENS_MIN",
+   "value": 1
+  },
+  {
+   "id": "APP.MODERN.MOUSE.SENS_MAX",
+   "value": 100
+  },
+  {
+   "id": "APP.MODERN.MOUSE.SENS_DEFAULT",
+   "value": 5
+  },
+  {
+   "id": "APP.MODERN.MOUSE.SMOOTH_MAX",
+   "value": 8
+  },
+  {
+   "id": "APP.SLIDES.TITLES",
+   "value": [
+    "Custom renderer",
+    "Modern controls",
+    "Co-op",
+    "Cheats",
+    "Passwords",
+    "Save states"
+   ]
+  },
+  {
+   "id": "APP.SLIDES.TEXTS",
+   "value": [
+    "The same world at your screen's resolution: widescreen, sharp textures, smooth motion. The original picture is one switch away.",
+    "Turn with the mouse; jump, crouch, fire and pick weapons with their own keys. Or keep the controller's combinations.",
+    "Play the whole game with a friend online: one opens a room, the other joins with its code.",
+    "Ten switches for the game's own cheat codes, on or off at any time from the menu.",
+    "Start any level from its password; the passwords you reach are kept for you.",
+    "Save the game at any moment and load it back, a key each."
+   ]
+  },
+  {
+   "id": "APP.SLIDES.MS",
+   "value": 6000
+  },
+  {
+   "id": "APP.VERSION",
+   "value": "0.3.7"
+  }
+ ]
+}
