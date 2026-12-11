@@ -17,7 +17,10 @@ export class TouchOverlay {
     private readonly input: TouchInput;
     private readonly enterAtEnd = new Set<number>();
     private touchPointer = new Set<number>();
-    constructor(parent: HTMLElement, private readonly c: AppConstants, sink: Omit<TouchSink, "fullscreen">, private readonly stage: () => OverlayStage, private readonly enter: () => void) {
+    private readonly awaiting: number[] = [];
+    private readonly byTouch = new Map<number, number>();
+    private readonly fromTouch = new Set<number>();
+    constructor(parent: HTMLElement, private readonly c: AppConstants, sink: Omit<TouchSink, "fullscreen">, private readonly stage: () => OverlayStage, private readonly enter: () => void, private readonly captured: (pointerId: number) => boolean = () => false) {
         const el = document.createElement("div");
         el.className = "zt-touch";
         el.style.cssText = touchLayerCss();
@@ -31,13 +34,58 @@ export class TouchOverlay {
                 this.touchPointer.add(e.pointerId);
             else
                 this.touchPointer.delete(e.pointerId);
+            if (e.pointerType === "touch" && this.captured(e.pointerId)) {
+                this.fromTouch.add(e.pointerId);
+                this.awaiting.push(e.pointerId);
+                return;
+            }
             this.sync();
             const p = this.local(e);
             this.input.down(e.pointerId, p.x, p.y);
             this.draw();
         });
-        el.addEventListener("pointermove", (e) => { const p = this.local(e); this.input.move(e.pointerId, p.x, p.y); this.paint(); });
+        el.addEventListener("pointermove", (e) => {
+            if (this.fromTouch.has(e.pointerId))
+                return;
+            const p = this.local(e);
+            this.input.move(e.pointerId, p.x, p.y);
+            this.paint();
+        });
+        el.addEventListener("touchstart", (e) => {
+            for (const t of Array.from(e.changedTouches)) {
+                const id = this.awaiting.shift();
+                if (id === undefined)
+                    break;
+                this.byTouch.set(t.identifier, id);
+                this.sync();
+                const p = this.local(t);
+                this.input.down(id, p.x, p.y);
+            }
+            this.draw();
+        }, { passive: true });
+        el.addEventListener("touchmove", (e) => {
+            for (const t of Array.from(e.changedTouches)) {
+                const id = this.byTouch.get(t.identifier);
+                if (id === undefined)
+                    continue;
+                const p = this.local(t);
+                this.input.move(id, p.x, p.y);
+            }
+            this.paint();
+        }, { passive: true });
+        const touchEnd = (e: TouchEvent): void => { for (const t of Array.from(e.changedTouches))
+            this.byTouch.delete(t.identifier); };
+        el.addEventListener("touchend", touchEnd, { passive: true });
+        el.addEventListener("touchcancel", touchEnd, { passive: true });
         const up = (e: PointerEvent): void => {
+            if (this.fromTouch.delete(e.pointerId)) {
+                const i = this.awaiting.indexOf(e.pointerId);
+                if (i >= 0)
+                    this.awaiting.splice(i, 1);
+                for (const [t, id] of this.byTouch)
+                    if (id === e.pointerId)
+                        this.byTouch.delete(t);
+            }
             if (e.type === "pointerup" && this.enterAtEnd.delete(e.pointerId))
                 this.enter();
             this.enterAtEnd.delete(e.pointerId);
@@ -56,7 +104,10 @@ export class TouchOverlay {
         else
             this.enter();
     }
-    private local(e: PointerEvent): TouchPoint {
+    private local(e: {
+        readonly clientX: number;
+        readonly clientY: number;
+    }): TouchPoint {
         const r = this.element.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     }
@@ -74,6 +125,9 @@ export class TouchOverlay {
         if (!v) {
             this.enterAtEnd.clear();
             this.input.clear();
+            this.awaiting.length = 0;
+            this.byTouch.clear();
+            this.fromTouch.clear();
         }
         else
             this.draw();

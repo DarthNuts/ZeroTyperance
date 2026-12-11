@@ -43,6 +43,29 @@ export function loadCore(text: string, k: StateKit): CoreState {
     out.session.rebuildAfterLoad();
     return out;
 }
+export interface LoadAudio {
+    stopAll(): void;
+    endTick(): void;
+    readonly loaded?: boolean;
+}
+export interface LoadLater {
+    readonly ready: Promise<unknown>;
+    still(): boolean;
+}
+export function loadSound(session: NewGameSession, engine: LoadAudio, play: (events: readonly unknown[], label: string) => void, rule037 = false, later: LoadLater | null = null): void {
+    engine.stopAll();
+    const music = rule037 ? ((session.run as unknown as {
+        startMusic?: readonly unknown[];
+    } | null)?.startMusic ?? []) : session.stateMusic();
+    if (music.length > 0)
+        play(music, "state load");
+    else
+        engine.endTick();
+    if (music.length > 0 && engine.loaded === false && later !== null && !rule037) {
+        void later.ready.then(() => { if (engine.loaded !== false && later.still())
+            play(music, "state load (the sounds have loaded)"); }, () => undefined);
+    }
+}
 export function freezeCore(state: CoreState, k: StateKit, memo: FreezeMemo): FrozenGraph {
     return freezeGraph(state, externalsOf(k), memo);
 }

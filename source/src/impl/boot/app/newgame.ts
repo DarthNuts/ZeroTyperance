@@ -199,6 +199,16 @@ export class NewGameSession {
         }).driver = charselSoundDriver(env.sounds);
         this.run?.rebuildAfterLoad();
     }
+    stateMusic(): readonly SoundEvent[] {
+        const run = this.run;
+        if (run === null)
+            return [];
+        const st = run.state;
+        const o = st.world.options.sound;
+        const out: SoundEvent[] = [];
+        soundRequest(soundDriverPowerOn(), st.env.sounds, st.world.level.episode.value, { musicOn: o.music, sfxOn: o.sfx, voiceOn: o.pcm_voice, announcing: st.message.announcing !== null, delayTimer: st.hidden.delayTimer }, (e) => out.push(e));
+        return out;
+    }
     get k(): number {
         return this.run?.k ?? 0;
     }

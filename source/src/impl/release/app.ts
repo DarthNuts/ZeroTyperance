@@ -200,7 +200,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             cards: inLevel && hud !== null ? hud.cards : null, hudAt: hud === null ? null : (x, y) => hudAt(x, y, hud),
         };
     }, () => { if (fsOffer() === "offered" && !document.fullscreenElement)
-        toggleFullscreen(); });
+        toggleFullscreen(); }, (id) => mouseAtt.touchCaptured(id));
     let touchKey = "";
     const touchFrame = (): void => {
         const shown = game.running && !menuOpen && touchVis.visible;
