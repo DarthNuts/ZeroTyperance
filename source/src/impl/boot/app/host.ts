@@ -90,6 +90,13 @@ export interface HostApi {
         readonly indices?: Uint8Array;
     }): void;
     coopHdHide?(): void;
+    coopHdFrame?(core: unknown, seat: 0 | 1, screen: {
+        readonly cram: readonly number[];
+        readonly indices?: Uint8Array;
+    }, ports: {
+        original(): void;
+        black(): void;
+    }): void;
     coopSounds(json: readonly string[]): void;
     coopAudio(session: {
         readonly seat: 0 | 1;
@@ -127,6 +134,7 @@ export interface AppHost {
     hd?: () => HostHd;
     modernTurn?: (newestSessionStep: number | null, onePlayerPlays: boolean) => number | null;
     levelPlays?: () => boolean;
+    hdFailed?: () => boolean;
     levelSteps?: () => boolean;
     pauseOpen?: () => boolean;
     stepMs?: (paced: boolean) => number;

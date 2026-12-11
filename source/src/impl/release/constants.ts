@@ -11,6 +11,9 @@ export interface AppConstants {
     readonly rom: {
         readonly bundled: string;
         readonly bundledNote: string;
+        readonly zipMax: number;
+        readonly crc32: string;
+        readonly pickNote: string;
     };
     readonly romSize: number;
     readonly assetsDb: string;
@@ -92,6 +95,7 @@ export interface AppConstants {
         readonly buttonSizeLandscape: number;
         readonly diamondSpread: number;
         readonly turnCountsPerWidth: number;
+        readonly areaDeadzone: number;
     };
 }
 export const COOP_SERVER_ID = "APP.COOP_SERVER";
@@ -161,7 +165,7 @@ export function appConstantsFrom(doc: unknown): AppConstants {
         notice: name("APP.NOTICE"),
         appVersion: byId.has(APP_VERSION_ID) ? name(APP_VERSION_ID) : UNVERSIONED,
         coopServer: coopServer(byId.get(COOP_SERVER_ID)),
-        rom: Object.freeze({ bundled: name("APP.ROM.BUNDLED"), bundledNote: name("APP.ROM.BUNDLED_NOTE") }),
+        rom: Object.freeze({ bundled: name("APP.ROM.BUNDLED"), bundledNote: name("APP.ROM.BUNDLED_NOTE"), zipMax: int("APP.ROM.ZIP_MAX"), crc32: name("APP.ROM.CRC32"), pickNote: name("APP.ROM.PICK_NOTE") }),
         romSize: int("APP.ROM.SIZE"),
         assetsDb: name("APP.STORE.ASSETS_DB"),
         settingsKey: name("APP.STORE.SETTINGS_KEY"),
@@ -222,7 +226,7 @@ export function appConstantsFrom(doc: unknown): AppConstants {
             dpadSize: num("APP.TOUCH.DPAD_SIZE"), dpadDeadzone: num("APP.TOUCH.DPAD_DEADZONE"), buttonSize: num("APP.TOUCH.BUTTON_SIZE"),
             margin: num("APP.TOUCH.MARGIN"), opacity: num("APP.TOUCH.OPACITY"),
             landscapeRatio: num("APP.TOUCH.LANDSCAPE_RATIO"), dpadSizeLandscape: num("APP.TOUCH.DPAD_SIZE_LANDSCAPE"), buttonSizeLandscape: num("APP.TOUCH.BUTTON_SIZE_LANDSCAPE"),
-            diamondSpread: num("APP.TOUCH.DIAMOND_SPREAD"), turnCountsPerWidth: num("APP.TOUCH.TURN_COUNTS_PER_WIDTH"),
+            diamondSpread: num("APP.TOUCH.DIAMOND_SPREAD"), turnCountsPerWidth: num("APP.TOUCH.TURN_COUNTS_PER_WIDTH"), areaDeadzone: num("APP.TOUCH.AREA_DEADZONE"),
         }),
         slides: slidesFrom(list("APP.SLIDES.TITLES"), list("APP.SLIDES.TEXTS"), int("APP.SLIDES.MS")),
         extract: Object.freeze({ startWaitMs: int("APP.EXTRACT.START_WAIT_MS"), estimateAfter: int("APP.EXTRACT.ESTIMATE_AFTER"), slowMs: int("APP.EXTRACT.SLOW_MS") }),

@@ -12,7 +12,7 @@ import { roomCode } from "../net/rollback.js";
 import type { HostScreen, StartOptions } from "../net/rollback.js";
 import { broadcastTransport } from "../net/transport.js";
 import type { Transport } from "../net/transport.js";
-import { DEFAULT_ROOM_NAME, HTTPS_WS_TEXT, RoomLister, ServerClient, ServerRefusal, Unreachable, askInfo, blockedByHttps, normalizeServer, serverInUse } from "../net/server_client.js";
+import { NO_SERVER_TEXT, httpsWssLine, DEFAULT_ROOM_NAME, RoomLister, ServerClient, ServerRefusal, Unreachable, askInfo, blockedByHttps, normalizeServer, serverInUse } from "../net/server_client.js";
 import type { RoomInfo, WsLike } from "../net/server_client.js";
 import { openSessionTransport } from "../net/webrtc_transport.js";
 import { iceServers } from "../net/stun_config.js";
@@ -243,6 +243,7 @@ export interface CoopPageDeps {
         readonly protocol: string;
         readonly host: string;
     } | null;
+    readonly health?: () => Promise<boolean>;
     readonly saveServer?: (server: string) => void;
     readonly timers?: Timers;
     readonly makeCore: (start: StartOptions) => NetCore;
@@ -322,6 +323,7 @@ export function speedPace(app: AppConstants, speed: unknown): StepPace {
     return stepPace(app, mode, typeof sp?.custom_steps === "number" ? sp.custom_steps : app.speed.customDefault);
 }
 export const HOST_ROW = 0, JOIN_ROW = 1, SERVER_ROW = 2;
+export const TEST_ONLY_COOP_DOM = { ownAlways: false };
 export const DEFAULT_FALLBACK_TEXT = "then this page's own server";
 export function defaultServerText(coopServer: string): string { return `${coopServer} ${DEFAULT_FALLBACK_TEXT}`; }
 export function serverHostText(url: string): string {
@@ -401,13 +403,34 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
     };
     const ownOrTyped = (): string => serverInUse(deps.getSettings().net.server, pageLoc(), deps.net);
     const defaultOn = (): boolean => deps.app.coopServer !== "" && normalizeServer(deps.getSettings().net.server, deps.net) === "";
+    let own: "unknown" | "yes" | "no" = deps.health ? "unknown" : "yes";
+    let ownAsk: Promise<void> | null = null;
+    const emptyRow = (): boolean => normalizeServer(deps.getSettings().net.server, deps.net) === "";
+    const ownPending = (): boolean => own === "unknown" && emptyRow() && pageLoc() !== null;
+    function askOwn(): Promise<void> {
+        ownAsk ??= (TEST_ONLY_COOP_DOM.ownAlways ? Promise.resolve(true) : deps.health!().catch(() => false)).then((ok) => { own = ok ? "yes" : "no"; deps.requestRender(); });
+        return ownAsk;
+    }
     const servers = (): string[] => {
-        if (!defaultOn())
+        const typed = !emptyRow();
+        if (typed)
             return [ownOrTyped()];
-        const own = ownOrTyped();
-        return own === "" || own === deps.app.coopServer ? [deps.app.coopServer] : [deps.app.coopServer, own];
+        if (own === "yes") {
+            const mine = ownOrTyped();
+            if (!defaultOn())
+                return [mine];
+            return mine === "" || mine === deps.app.coopServer ? [deps.app.coopServer] : [deps.app.coopServer, mine];
+        }
+        return defaultOn() ? [deps.app.coopServer] : [];
     };
-    const inUse = (): string => servers()[0]!;
+    const inUse = (): string => servers()[0] ?? "";
+    const split = (urls: readonly string[]): {
+        open: string[];
+        blocked: string[];
+    } => ({
+        open: urls.filter((u) => !blockedByHttps(pageLoc(), u)), blocked: urls.filter((u) => blockedByHttps(pageLoc(), u)),
+    });
+    const noneLine = (blocked: readonly string[]): string => blocked.length > 0 ? httpsWssLine(blocked) : NO_SERVER_TEXT;
     const connectorFor = (url: string): Connector => defaultOn() && url === deps.app.coopServer ? deps.connector(url, { ms: deps.net.serverReachMs, timers }) : deps.connector(url);
     let via = "";
     let code = "";
@@ -417,10 +440,22 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
     let cancelRoom: (() => void) | null = null;
     let token = 0;
     let selfLeft = false;
+    function serverRowText(): string {
+        if (ownPending())
+            void askOwn();
+        const list = servers();
+        if (defaultOn())
+            return own === "yes" ? defaultServerText(deps.app.coopServer) : deps.app.coopServer;
+        if (list.length === 0)
+            return own === "unknown" ? "" : "(none)";
+        return list[0] || "(the page's own server)";
+    }
     const coop = (): CoopPage | null => liveH?.coop ?? null;
     const name = (i: number): string => deps.characterNames[i] ?? CHARACTER_NAMES[i] ?? "partner";
     function status(): string {
         const cp = coop();
+        if (!cp && note === "" && phase === "idle" && own === "no" && servers().length === 0)
+            return NO_SERVER_TEXT;
         const through = serverHostText(via);
         if (cp)
             return through !== "" ? `${cp.statusLine} (through ${through})` : cp.statusLine;
@@ -494,9 +529,14 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
             deps.requestRender();
             return;
         }
-        const tries = (only !== undefined ? [only] : servers()).filter((u) => !blockedByHttps(pageLoc(), u));
+        if (only === undefined && ownPending()) {
+            await askOwn();
+            if (phase !== "idle")
+                return;
+        }
+        const { open: tries, blocked } = split(only !== undefined ? [only] : servers());
         if (tries.length === 0) {
-            note = HTTPS_WS_TEXT;
+            note = noneLine(blocked);
             deps.requestRender();
             return;
         }
@@ -509,7 +549,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
         hostUrls = [];
         via = "";
         deps.requestRender();
-        const unreached: string[] = [];
+        const unreached: string[] = [...blocked];
         let refusal: unknown = null;
         try {
             for (const url of tries) {
@@ -670,9 +710,13 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
         nameTyped = false;
         note = "";
         const mine = ++infoToken;
-        const urls = servers().filter((u) => !blockedByHttps(pageLoc(), u));
         deps.requestRender();
         const ask = (i: number): void => {
+            if (ownPending()) {
+                void askOwn().then(() => ask(i));
+                return;
+            }
+            const urls = split(servers()).open;
             if (i >= urls.length || mine !== infoToken)
                 return;
             const conn = connectorFor(urls[i]!);
@@ -694,9 +738,16 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
         roomServer = new Map();
         unlisted = false;
         note = "";
-        const urls = servers().filter((u) => !blockedByHttps(pageLoc(), u));
+        if (ownPending()) {
+            const mine = listToken;
+            deps.requestRender();
+            void askOwn().then(() => { if (mine === listToken && view === "join" && sources.length === 0)
+                openJoinPage(); });
+            return;
+        }
+        const { open: urls, blocked } = split(servers());
         if (urls.length === 0) {
-            note = HTTPS_WS_TEXT;
+            note = noneLine(blocked);
             deps.requestRender();
             return;
         }
@@ -865,7 +916,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
             return [
                 { label: "Host a game", value: "" },
                 { label: "Join a game", value: "" },
-                { label: "Server", value: defaultOn() ? defaultServerText(deps.app.coopServer) : inUse() || "(the page's own server)" },
+                { label: "Server", value: serverRowText() },
             ];
         },
         adjust(index: number, _delta: -1 | 1, chosen: boolean): void {
@@ -979,7 +1030,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                 input.type = "text";
                 input.value = serverText ?? deps.getSettings().net.server;
                 input.size = 40;
-                input.placeholder = `co-op server (empty: ${deps.app.coopServer !== "" ? defaultServerText(deps.app.coopServer) : serverInUse("", pageLoc(), deps.net) || "the page's own"})`;
+                input.placeholder = `co-op server (empty: ${deps.app.coopServer !== "" ? (own === "yes" ? defaultServerText(deps.app.coopServer) : deps.app.coopServer) : own !== "yes" ? "none" : serverInUse("", pageLoc(), deps.net) || "the page's own"})`;
                 input.spellcheck = false;
                 input.autocomplete = "off";
                 input.addEventListener("input", () => { serverText = input.value; });

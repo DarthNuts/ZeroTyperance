@@ -1,15 +1,19 @@
-export type FullscreenOffer = "offered" | "none" | "home_app";
+export type FullscreenOffer = "offered" | "none" | "home_app" | "bare";
 export interface FullscreenEnv {
     fullscreenEnabled?: boolean;
     standalone?: boolean;
     displayMode?(mode: "standalone" | "fullscreen"): boolean;
+    maxTouchPoints?: number;
 }
+export const TEST_ONLY_FULLSCREEN = { rule342: false };
 export function fullscreenOffer(env: FullscreenEnv): FullscreenOffer {
     if (env.fullscreenEnabled === true)
         return "offered";
     if (env.standalone === true || env.displayMode?.("standalone") === true || env.displayMode?.("fullscreen") === true)
         return "home_app";
-    return "none";
+    if (TEST_ONLY_FULLSCREEN.rule342)
+        return "none";
+    return typeof env.maxTouchPoints === "number" && env.maxTouchPoints > 0 ? "none" : "bare";
 }
 export interface FsDocLike {
     fullscreenEnabled?: boolean;
@@ -21,12 +25,14 @@ export interface FsWinLike {
 }
 export interface FsNavLike {
     standalone?: boolean;
+    maxTouchPoints?: number;
 }
 export function fullscreenEnvOf(doc: FsDocLike | undefined, win: FsWinLike | undefined, nav: FsNavLike | undefined): FullscreenEnv {
     const mm = win?.matchMedia;
     return {
         fullscreenEnabled: doc?.fullscreenEnabled === true,
         standalone: nav?.standalone === true,
+        maxTouchPoints: typeof nav?.maxTouchPoints === "number" ? nav.maxTouchPoints : 0,
         displayMode: typeof mm === "function"
             ? (mode) => { try {
                 return win!.matchMedia!(`(display-mode: ${mode})`).matches === true;

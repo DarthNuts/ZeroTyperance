@@ -33,8 +33,9 @@
   <p id="notice">An unofficial engine for Zero Tolerance (Sega Mega Drive / Genesis, 1994). It needs your own ROM image and is not affiliated with Sega, Technopop or Accolade.</p>
   <p id="memnote" class="note" hidden>No storage in this window (a private window?): the assets last only until the page is closed.</p>
   <p id="oldnote" class="note" hidden>The stored assets were made by another version of the extractor: pick the ROM again.</p>
-  <p>Pick your ROM image. Expected: <span id="expected"></span>. The file is read in this page and never sent anywhere; only the extracted assets are stored.</p>
-  <div id="drop">Drop the ROM here or <input id="file" type="file"></div>
+  <p id="romnote"></p>
+  <p>Expected: <span id="expected"></span>. The file is read in this page and never sent anywhere; only the extracted assets are stored.</p>
+  <div id="drop">Drop the ROM here or <input id="file" type="file" accept=".bin,.gen,.md,.smd,.zip"></div>
   <p id="picknote" class="note" hidden></p>
   <p id="refusal"></p>
 </section>
@@ -60,7 +61,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   var ztIdle = function () { var r = document.getElementById("runscreen"); return !document.body.classList.contains("playing") && (!r || r.hidden); };
   var ztTake = function (reg) { if (reg.waiting && navigator.serviceWorker.controller && !ztAsked && ztIdle()) { ztAsked = true; reg.waiting.postMessage("skipWaiting"); } };
   navigator.serviceWorker.addEventListener("controllerchange", function () { if (ztAsked) location.reload(); });
-  navigator.serviceWorker.register("sw.js").then(function (reg) {
+  navigator.serviceWorker.register("sw.js", { scope: "./" }).then(function (reg) {
     ztTake(reg);
     reg.addEventListener("updatefound", function () {
       var w = reg.installing;

@@ -65,6 +65,7 @@ export class GameHost {
     }
     get running(): boolean { return this.started; }
     get levelPlays(): boolean { return this.started && (this.host.levelPlays?.() ?? false); }
+    get customFailed(): boolean { return this.started && (this.host.hdFailed?.() ?? false); }
     get levelSteps(): boolean { return this.started && (this.host.levelSteps?.() ?? false); }
     get pauseOpen(): boolean { return this.started && (this.host.pauseOpen?.() ?? false); }
     get isPaused(): boolean { return this.paused; }
@@ -138,6 +139,21 @@ export class GameHost {
         readonly indices?: Uint8Array;
     }): void { this.host.api?.coopHd?.(core, seat, screen); }
     coopHdHide(): void { this.host.api?.coopHdHide?.(); }
+    coopHdFrame(core: unknown, seat: 0 | 1, screen: {
+        readonly cram: readonly number[];
+        readonly indices?: Uint8Array;
+    }, ports: {
+        original(): void;
+        black(): void;
+    }): void {
+        const api = this.host.api;
+        if (api?.coopHdFrame)
+            api.coopHdFrame(core, seat, screen, ports);
+        else {
+            ports.original();
+            api?.coopHd?.(core, seat, screen);
+        }
+    }
     coopSounds(json: readonly string[]): void { this.host.api?.coopSounds(json); }
     coopGameBlanks(n: number): void { (this.host.api?.engine as {
         gameBlanks?(n: number): void;

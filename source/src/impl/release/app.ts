@@ -19,7 +19,8 @@ import { ADD_TO_HOME_LINE, ADD_TO_HOME_NOTE, LandscapeTurn, fullscreenControlDra
 import type { FullscreenOffer } from "./fullscreen.js";
 import { OriginalMouse } from "./mouse.js";
 import { PointerFilter } from "./pointer_filter.js";
-import { turnBacklogText } from "./input_rows.js";
+import { turnBacklogText, stepChoice, touchValueText, TOUCH_AREA_VALUES, TOUCH_LAYOUT_VALUES, TOUCH_SHOW_VALUES, TOUCH_STICK_VALUES } from "./input_rows.js";
+import type { TouchPrefs } from "./touch_input.js";
 import type { CaptureMode } from "./mouse_dom.js";
 import { attachMouse } from "./mouse_dom.js";
 import { installMotionLogInBrowser, motionLogKey } from "./motion_log.js";
@@ -32,6 +33,7 @@ import type { CoopLive } from "./coop_live.js";
 import type { ModernDescriptor } from "../modern/seat.js";
 import { MODERN_IDLE } from "../modern/canonical.js";
 import { CHARACTER_NAMES, createCoopPage, onlineConnector } from "./coop_dom.js";
+import { askHealth } from "../net/server_client.js";
 import type { CoopPageController, WaitingScreen } from "./coop_dom.js";
 import { REASON_OWN_ERROR } from "../net/rollback.js";
 import { padPoll, type GamepadLike } from "./pad_poll.js";
@@ -164,9 +166,12 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     container.append(gameDiv, menuDiv);
     const fsOffer = (): FullscreenOffer => fullscreenOffer(fullscreenEnvOf(document, window, navigator as {
         standalone?: boolean;
+        maxTouchPoints?: number;
     }));
     const landscapeTurn = new LandscapeTurn();
-    const touchModern = (): boolean => modernLive() !== null && stepsRunNow() && !game.pauseOpen;
+    const touchLevel = (): boolean => stepsRunNow() && !game.pauseOpen;
+    const touchModern = (): boolean => modernLive() !== null && touchLevel();
+    const touchPrefs = (): TouchPrefs => ({ layout: settings.input.touch_layout, stick: settings.input.touch_stick, area: settings.input.touch_area });
     const touchHud = (): ReturnType<typeof hudRegions> | null => (hdC === null || gameDiv.clientWidth <= 0 || gameDiv.clientHeight <= 0 ? null : hudRegions({
         stageW: gameDiv.clientWidth, stageH: gameDiv.clientHeight, renderer: drawnRenderer(settings, webgl2), layout: settings.video.hd.layout,
         mapSize: settings.video.hd.map_size, keepAspect: settings.video.keep_aspect, scale: settings.video.scale, dpr: window.devicePixelRatio || 1,
@@ -182,6 +187,8 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         modern: (a, down) => { modernLive()?.touch(a, down, stepsRunNow()); },
         modernTap: (a) => { modernLive()?.tap(a, stepsRunNow()); },
         turn: (counts) => { modernLive()?.motion(counts); },
+        originalTurn: (dx) => { if (!modernOn())
+            mouse.touchMove(dx); },
         menu: () => { onAction("menu"); },
         began: (id) => { if (landscapeTurn.touch(fsOffer(), document.fullscreenElement !== null))
             touch.ask(id); },
@@ -189,7 +196,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         const hud = touchHud();
         const inLevel = stepsRunNow();
         return {
-            modern: touchModern(), fullscreen: fullscreenControlDrawn(fsOffer(), document.fullscreenElement !== null),
+            prefs: touchPrefs(), level: touchLevel(), modern: touchModern(), fullscreen: fullscreenControlDrawn(fsOffer(), document.fullscreenElement !== null),
             cards: inLevel && hud !== null ? hud.cards : null, hudAt: hud === null ? null : (x, y) => hudAt(x, y, hud),
         };
     }, () => { if (fsOffer() === "offered" && !document.fullscreenElement)
@@ -200,7 +207,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         landscapeTurn.stage(gameDiv.clientWidth, gameDiv.clientHeight, shown, document.fullscreenElement !== null);
         if (!shown)
             return;
-        const key = [gameDiv.clientWidth, gameDiv.clientHeight, touchModern(), stepsRunNow(), fsOffer(), document.fullscreenElement !== null, drawnRenderer(settings, webgl2), settings.video.hd.layout, settings.video.hd.map_size, settings.video.keep_aspect, settings.video.scale].join("|");
+        const key = [gameDiv.clientWidth, gameDiv.clientHeight, touchModern(), touchLevel(), stepsRunNow(), settings.input.touch_layout, settings.input.touch_stick, settings.input.touch_area, fsOffer(), document.fullscreenElement !== null, drawnRenderer(settings, webgl2), settings.video.hd.layout, settings.video.hd.map_size, settings.video.keep_aspect, settings.video.scale].join("|");
         if (key !== touchKey) {
             touchKey = key;
             touch.draw();
@@ -412,6 +419,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 net, app: c, getSettings: () => settings, hello: { version: c.appVersion, md5: deps.md5 },
                 connector: (server, reach) => onlineConnector(server, settings, net, undefined, reach),
                 page: { protocol: location.protocol, host: location.host },
+                health: () => askHealth({ protocol: location.protocol, host: location.host }, net.serverReachMs, (u, i) => fetch(u, { ...i, cache: "no-store" })),
                 saveServer: (server) => { settings = { ...settings, net: { ...settings.net, server } }; save(); },
                 makeCore: (start) => {
                     const point = start.options["start"] as Parameters<GameHost["coopCore"]>[0];
@@ -457,10 +465,15 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                     draw: (seat, _step, core) => {
                         const scr = realSeatScreen(core, seat);
                         const ctx = game.canvasElement?.getContext("2d");
-                        if (scr && ctx)
-                            paintScreen(ctx, scr);
                         if (scr)
-                            game.coopHd(core, seat, scr);
+                            game.coopHdFrame(core, seat, scr, {
+                                original: () => { if (ctx)
+                                    paintScreen(ctx, scr); },
+                                black: () => { if (ctx) {
+                                    ctx.fillStyle = "#000";
+                                    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+                                } },
+                            });
                         else
                             game.coopHdHide();
                     },
@@ -468,6 +481,24 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                     onStepError: (text, err) => { console.error(`${REASON_OWN_ERROR}: ${text}`, err); },
                     drawOwn: (scr) => { game.coopHdHide(); const ctx = game.canvasElement?.getContext("2d"); if (ctx)
                         paintScreen(ctx, scr); },
+                    drawComposed: (seat, scr) => {
+                        const core = coopLiveNow?.coop.page.core;
+                        const ctx = game.canvasElement?.getContext("2d");
+                        if (!core) {
+                            game.coopHdHide();
+                            if (ctx)
+                                paintScreen(ctx, scr);
+                            return;
+                        }
+                        game.coopHdFrame(core, seat, scr, {
+                            original: () => { if (ctx)
+                                paintScreen(ctx, scr); },
+                            black: () => { if (ctx) {
+                                ctx.fillStyle = "#000";
+                                ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+                            } },
+                        });
+                    },
                     sound: (seat, e) => { if (seatHearsEffect(seat, e))
                         game.coopSounds([e.id as string]); },
                     audio: (seat, list) => { game.coopSounds(list.filter((e) => seatHearsEffect(seat, e)).map((e) => e.id as string)); },
@@ -541,7 +572,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         num?: NumberRow;
         clear?: () => void;
     }
-    const isInputPage = (p: PageId): p is InputPage => p === "input" || p === "keyboard" || p === "gamepad";
+    const isInputPage = (p: PageId): p is InputPage => p === "input" || p === "keyboard" || p === "gamepad" || p === "touch";
     const bindHalf = (): ClearPart => (menu.page === "gamepad" ? "pad" : "key");
     const padList = () => listDevices<GamepadLike>(typeof navigator.getGamepads === "function" ? navigator.getGamepads() : []);
     const deviceText = (): string => deviceRowText(padList(), settings.input.pad_device);
@@ -558,16 +589,11 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             syncModern();
         };
         const setModernMouse = (m: Partial<Settings["input"]["modern"]["mouse"]>): void => setModern({ mouse: { ...settings.input.modern.mouse, ...m } });
-        const touchRow: InputRow = {
-            label: "Touch controls", value: settings.input.touch,
-            act: (delta, chosen) => {
-                const modes = ["auto", "on", "off"] as const;
-                const next = modes[(modes.indexOf(settings.input.touch) + step(delta, chosen) + modes.length) % modes.length]!;
-                change(() => { settings = { ...settings, input: { ...settings.input, touch: next } }; });
-                touchVis.setMode(next);
-                syncTouch();
-            },
-        };
+        const touchChoice = <T extends string>(label: string, values: readonly T[], now: T, set: (v: T) => void): InputRow => ({
+            label, value: touchValueText(now),
+            act: (delta, chosen) => { const next = stepChoice(values, now, step(delta, chosen)); set(next); touchKey = ""; touch.draw(); },
+        });
+        const setInput = (m: Partial<Settings["input"]>): void => { change(() => { settings = { ...settings, input: { ...settings.input, ...m } }; }); };
         const codes = (a: ModernAction): string => (settings.input.modern.keys[a].length === 0 ? "(unbound)" : settings.input.modern.keys[a].join(", "));
         const mm = settings.input.modern.mouse;
         const layout = pageRowLayout(page, {
@@ -590,8 +616,9 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                         },
                     };
                 case "keyboard_page":
-                case "gamepad_page": {
-                    const to = d.kind === "keyboard_page" ? "keyboard" : "gamepad";
+                case "gamepad_page":
+                case "touch_page": {
+                    const to = d.kind === "keyboard_page" ? "keyboard" : d.kind === "gamepad_page" ? "gamepad" : "touch";
                     return { label, value: "", act: (_d, chosen) => { if (chosen) {
                             menu.openSub(to);
                             menu.setItemCount(to, items(to).length);
@@ -643,8 +670,14 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
                 case "modern_defaults":
                     return { label, value: "", act: (_d, chosen) => { if (chosen)
                             setModern(half === "pad" ? { pad: defaultModernPad(c) } : { keys: defaultModernBindings(c) }); } };
-                case "touch":
-                    return touchRow;
+                case "touch_show":
+                    return touchChoice(label, TOUCH_SHOW_VALUES, settings.input.touch, (v) => { setInput({ touch: v }); touchVis.setMode(v); syncTouch(); });
+                case "touch_layout":
+                    return touchChoice(label, TOUCH_LAYOUT_VALUES, settings.input.touch_layout, (v) => setInput({ touch_layout: v }));
+                case "touch_stick":
+                    return touchChoice(label, TOUCH_STICK_VALUES, settings.input.touch_stick, (v) => setInput({ touch_stick: v }));
+                case "touch_area":
+                    return touchChoice(label, TOUCH_AREA_VALUES, settings.input.touch_area, (v) => setInput({ touch_area: v }));
                 case "mouse":
                     return {
                         label, value: settings.input.mouse.enabled ? "on" : "off",
@@ -755,7 +788,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             case "filter": return { label: "Filter", value: settings.video.filter };
             case "keep_aspect": return { label: "Keep aspect", value: settings.video.keep_aspect ? "on" : "off" };
             case "renderer": {
-                const n = rendererNote(settings, webgl2);
+                const n = rendererNote(settings, webgl2, game.customFailed);
                 return { label: "Renderer", value: RENDERER_LABELS[rendererChoice(settings)] + (n ? ` (${n})` : "") };
             }
             case "hd_frame_limit": return { label: "Frame limit", value: h.frame_limit === "display" ? "Display" : String(h.frame_limit) };
@@ -804,6 +837,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
             case "input":
             case "keyboard":
             case "gamepad":
+            case "touch":
                 return inputRows(page).map((r) => ({ label: r.label, value: r.value, num: r.num, clear: r.clear }));
             case "settings":
                 return menu.settingsRows().map((r) => ({ label: r.label, value: "" }));
@@ -1726,7 +1760,7 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
     function switchRenderer(): void {
         change(() => { settings = { ...settings, video: { ...settings.video, renderer: settings.video.renderer === "original" ? "custom" : "original" } }; });
         menu.setItemCount("video", items("video").length);
-        const note1 = rendererNote(settings, webgl2);
+        const note1 = rendererNote(settings, webgl2, game.customFailed);
         showNotice(note1 || `Renderer: ${RENDERER_LABELS[rendererChoice(settings)]}`);
     }
     function saveMoment(): void {
@@ -2021,6 +2055,10 @@ export async function mountRelease(container: HTMLElement, deps: ReleaseDeps): P
         }
         motion?.log.noteFilterWindow(w, { latenessMs: begun - stamp, captureMode, backlogDiscardedUnits: modernIn?.backlogDiscarded ?? 0 });
         mouseBits = mouseAtt.poll(performance.now());
+        if (!mouseAtt.locked && game.running && !menuOpen && !modernOn()) {
+            mouse.advance(performance.now());
+            mouseBits = mouse.bits();
+        }
         readGamepad();
         if (menuOpen && menu.page === "coop" && coopCtl) {
             const ws = coopCtl.waitingScreen(performance.now());

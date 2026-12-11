@@ -2,6 +2,7 @@ import { ASSETS_VERSION, EXPECTED_MD5, MANIFEST_NAME, manifestOf, md5Hex } from 
 import type { OutputFile } from "../ztassets/core.js";
 import type { AssetStore } from "./store.js";
 import type { Progress } from "./runner.js";
+import { pruneUnread } from "./read_list.js";
 export type { Progress } from "./runner.js";
 export type RomCheck = {
     ok: true;
@@ -21,7 +22,10 @@ export async function otherVersionStored(store: AssetStore, version: string = AS
 }
 export async function firstStart(store: AssetStore, version: string = ASSETS_VERSION): Promise<"rom" | "menu"> {
     try {
-        return (await store.isComplete(version)) ? "menu" : "rom";
+        if (!(await store.isComplete(version)))
+            return "rom";
+        await pruneUnread(store, version);
+        return "menu";
     }
     catch {
         return "rom";

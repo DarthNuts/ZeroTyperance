@@ -143,6 +143,9 @@ export interface Settings {
         pad: PadBindings;
         pad_device: PadDeviceChoice;
         touch: "auto" | "on" | "off";
+        touch_layout: "actions" | "abc";
+        touch_stick: "turn" | "strafe";
+        touch_area: "off" | "strafe" | "turn";
         mouse: {
             enabled: boolean;
             sensitivity: number;
@@ -256,7 +259,7 @@ export function defaultSettings(c: AppConstants): Settings {
         audio: { volume: c.audio.volumeDefault, mute: false, voice_mode: "once_per_phrase", voice_interval: VOICE_INTERVAL_DEFAULT },
         game: { intro: "start", fix_990: true },
         cheats: { c1: false, c2: false, c3: false, c4: false, c5: "off", c6: "off" },
-        input: { keys: defaultKeyBindings(c), pad: defaultPadBindings(c), pad_device: "auto", touch: c.touch.default, mouse: { enabled: false, sensitivity: c.mouse.sensDefault, raw: false },
+        input: { keys: defaultKeyBindings(c), pad: defaultPadBindings(c), pad_device: "auto", touch: c.touch.default, touch_layout: "actions", touch_stick: "turn", touch_area: "off", mouse: { enabled: false, sensitivity: c.mouse.sensDefault, raw: false },
             scheme: "modern", modern: defaultModernSettings(c) },
         passwords: { saved: Array.from({ length: c.pw.slots }, () => "") },
         net: { server: "", stun: [], delay: null },
@@ -355,6 +358,9 @@ export function normalizeSettings(v: unknown, c: AppConstants, fov?: FovRange): 
                 : bindings(input.pad, d.input.pad, (x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0),
             pad_device: normalizePadDevice(input.pad_device),
             touch: oneOf(input.touch, ["auto", "on", "off"], d.input.touch),
+            touch_layout: oneOf(input.touch_layout, ["actions", "abc"], d.input.touch_layout),
+            touch_stick: oneOf(input.touch_stick, ["turn", "strafe"], d.input.touch_stick),
+            touch_area: oneOf(input.touch_area, ["off", "strafe", "turn"], d.input.touch_area),
             scheme: oneOf(input.scheme, ["original", "modern"], d.input.scheme),
             modern: normalizeModern(input.modern, c, d.input.modern),
             mouse: {
@@ -456,7 +462,7 @@ export function hudPageShown(s: Settings, webgl2Available: boolean): boolean {
     return drawnRenderer(s, webgl2Available) === "custom";
 }
 export const HD_ROW_IDS: readonly VideoRowId[] = ["hd_fov", "hd_resolution", "hd_smooth_motion", "hd_frame_limit", "hd_smooth_shading", "hd_texture_filter", "hd_loot", "hd_markers"];
-export function videoRowIds(s: Settings, webgl2Available: boolean, offer: "offered" | "none" | "home_app" = "offered"): VideoRowId[] {
+export function videoRowIds(s: Settings, webgl2Available: boolean, offer: "offered" | "none" | "home_app" | "bare" = "offered"): VideoRowId[] {
     const shown = (id: VideoRowId): boolean => id !== "hd_frame_limit" || s.video.hd.smooth_motion;
     const hd = drawnRenderer(s, webgl2Available) === "custom" ? HD_ROW_IDS.filter(shown) : [];
     const fs: VideoRowId[] = offer === "offered" ? ["fullscreen"] : offer === "none" ? ["add_to_home", "add_to_home_note"] : [];
@@ -484,7 +490,10 @@ export function withRendererChoice(s: Settings, c: RendererChoice): Settings {
     return { ...s, video: { ...v, renderer: "custom", hd: back ? { ...v.hd, layout: d.layout, resolution: d.resolution, fov: d.fov, smooth_motion: d.smooth_motion } : v.hd } };
 }
 export const CUSTOM_NEEDS_WEBGL2 = "Custom needs WebGL2: this browser shows Original";
-export function rendererNote(s: Settings, webgl2Available: boolean): string {
+export const CUSTOM_COULD_NOT_START = "Custom could not start: Original shown";
+export function rendererNote(s: Settings, webgl2Available: boolean, customFailed = false): string {
+    if (s.video.renderer === "custom" && webgl2Available && customFailed)
+        return CUSTOM_COULD_NOT_START;
     return s.video.renderer === "custom" && !webgl2Available ? CUSTOM_NEEDS_WEBGL2 : "";
 }
 export function fovChoices(range: FovRange): ("auto" | number)[] {

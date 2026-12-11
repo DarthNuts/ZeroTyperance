@@ -30,7 +30,8 @@ export function touchSizes(w: number, h: number, c: AppConstants): {
     return landscapeStage(w, h, c) ? { dpad: t.dpadSizeLandscape, button: t.buttonSizeLandscape } : { dpad: t.dpadSize, button: t.buttonSize };
 }
 export interface LayoutOptions {
-    modern?: boolean;
+    actions?: boolean;
+    startMenu?: boolean;
     fullscreen?: boolean;
     cards?: StageRect | null;
     sizes035?: boolean;
@@ -44,17 +45,20 @@ export function layout(w: number, h: number, c: AppConstants, opt: LayoutOptions
     const br = (size.button * s) / 2;
     const mr = br / 2;
     const out: Control[] = [];
-    if (opt.modern) {
+    const startMenu: Control[] = [{ id: "start", cx: m + mr, cy: m + mr, r: mr }, { id: "menu", cx: w - m - mr, cy: m + mr, r: mr }];
+    if (opt.actions) {
         const d = t.diamondSpread * 2 * br;
         const cx = w - m - br - d, cy = h - m - br - d;
         out.push({ id: "stick", cx: m + dr, cy: h - m - dr, r: dr }, { id: "fire", cx: cx + d, cy, r: br }, { id: "jump", cx, cy: cy - d, r: br }, { id: "crouch", cx, cy: cy + d, r: br }, { id: "next", cx: cx - d, cy, r: br });
+        if (opt.startMenu)
+            out.push(...startMenu);
     }
     else {
         const gap = m;
         const by = h - m - br;
         const step = 2 * br + gap;
         const cRight = w - m - br;
-        out.push({ id: "dpad", cx: m + dr, cy: h - m - dr, r: dr }, { id: "a", cx: cRight - 2 * step, cy: by, r: br }, { id: "b", cx: cRight - step, cy: by, r: br }, { id: "c", cx: cRight, cy: by, r: br }, { id: "start", cx: m + mr, cy: m + mr, r: mr }, { id: "menu", cx: w - m - mr, cy: m + mr, r: mr });
+        out.push({ id: "dpad", cx: m + dr, cy: h - m - dr, r: dr }, { id: "a", cx: cRight - 2 * step, cy: by, r: br }, { id: "b", cx: cRight - step, cy: by, r: br }, { id: "c", cx: cRight, cy: by, r: br }, ...startMenu);
     }
     if (opt.fullscreen)
         out.push({ id: "fullscreen", cx: w / 2, cy: fullscreenTop(w, h, c, opt.cards ?? null, mr, m) + mr, r: mr });

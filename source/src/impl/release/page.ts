@@ -14,6 +14,7 @@ import type { AssetStore } from "./store.js";
 import { IdbAssetStore } from "./store_idb.js";
 import { MemoryAssetStore } from "./store_memory.js";
 import { GameViewGuard, guardedActions } from "./leaving.js";
+import { defaultInflateRaw, takePicked } from "./rom_zip.js";
 import { PICK_OWN_NOTE, takeBundledRom } from "./bundled_rom.js";
 import { fetchDataPack } from "./bundles_page.js";
 import { DATA_PACK_FILE } from "./site_names.js";
@@ -161,6 +162,7 @@ async function main(): Promise<void> {
     const resetSettings = async (): Promise<void> => { guard.leave("leave"); await storageAction("reset"); };
     const clearAssets = async (): Promise<void> => { guard.leave("forget"); await storageAction("clear"); };
     addEventListener("pagehide", () => actions.close());
+    $("romnote").textContent = consts.rom.pickNote;
     $("expected").textContent = `${consts.romSize} bytes, md5 ${EXPECTED_MD5}`;
     async function mountMenu(): Promise<void> {
         const md5 = await store.completeMd5(ASSETS_VERSION);
@@ -310,6 +312,10 @@ async function main(): Promise<void> {
         }
         abort = new AbortController();
         reportMd5 = check.md5;
+        const taken = pickedLabel;
+        pickedLabel = undefined;
+        $("runnote").textContent = taken ?? "";
+        $("runnote").hidden = taken === undefined;
         await show("run");
         try {
             const painter = progressPainter();
@@ -328,10 +334,19 @@ async function main(): Promise<void> {
             await show("rom");
         }
     }
+    let pickedLabel: string | undefined;
     async function pick(file: File | undefined): Promise<Uint8Array | undefined> {
         if (!file)
             return undefined;
-        return new Uint8Array(await file.arrayBuffer());
+        say("");
+        const r = await takePicked(file, { romSize: consts.romSize, zipMax: consts.rom.zipMax, crc32: consts.rom.crc32, check: (b) => checkRom(b, consts.romSize), inflateRaw: defaultInflateRaw() });
+        if (r.kind === "refused") {
+            say(`Refused: ${r.reason}`);
+            await show("rom");
+            return undefined;
+        }
+        pickedLabel = r.label;
+        return r.bytes;
     }
     $<HTMLInputElement>("file").addEventListener("change", async (e) => {
         const input = e.target as HTMLInputElement;

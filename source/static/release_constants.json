@@ -20,8 +20,20 @@
    "value": "Using the original ROM image, made royalty-free for distribution by its copyright owner (technopop.net). Cancel to pick your own."
   },
   {
+   "id": "APP.ROM.ZIP_MAX",
+   "value": 268435456
+  },
+  {
+   "id": "APP.ROM.CRC32",
+   "value": "23f603f5"
+  },
+  {
+   "id": "APP.ROM.PICK_NOTE",
+   "value": "Pick or drop your ROM image, or a .zip archive that holds it: .bin, .gen, .md, .smd or .zip."
+  },
+  {
    "id": "APP.COOP_SERVER",
-   "value": "ws://85.235.151.36:47810/coop"
+   "value": "wss://85.235.151.36:47811/coop"
   },
   {
    "id": "APP.SPEED.ORIGINAL_BLANKS",
@@ -190,6 +202,10 @@
   {
    "id": "APP.TOUCH.TURN_COUNTS_PER_WIDTH",
    "value": 10240
+  },
+  {
+   "id": "APP.TOUCH.AREA_DEADZONE",
+   "value": 0.04
   },
   {
    "id": "APP.EXTRACT.START_WAIT_MS",
@@ -535,7 +551,7 @@
   },
   {
    "id": "APP.VERSION",
-   "value": "0.3.6"
+   "value": "0.3.7"
   }
  ]
 }

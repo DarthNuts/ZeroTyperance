@@ -2,6 +2,7 @@
  "name": "ZeroTyperance",
  "short_name": "ZeroTyperance",
  "start_url": "./",
+ "scope": "./",
  "display": "fullscreen",
  "background_color": "#000000"
 }

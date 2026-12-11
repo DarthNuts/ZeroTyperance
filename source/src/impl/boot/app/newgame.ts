@@ -647,6 +647,9 @@ export class NewGameSession {
             this.seatScreen = null;
         return st.events.slice(from).filter((e) => (e.type as string) !== "Flow.Exit");
     }
+    seatStarting(seat: 0 | 1): boolean {
+        return this.seatScreen !== null && this.seatScreen.seat === seat && this.seatScreen.kind === "setup";
+    }
     seatPicture(seat: 0 | 1): IndexedPicture | null {
         if (this.stage === "pause" && seat === 0)
             return this.picture();

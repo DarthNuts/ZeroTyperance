@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 import { RomFile } from "../ztassets/core.js";
 import { COMMANDS } from "../ztassets/index.js";
-import { Cancelled, commandOptions, runCommands } from "./runner.js";
+import { Cancelled, commandOptions } from "./runner.js";
+import { runReleaseExtraction } from "./read_list.js";
 import type { FileLoader } from "./runner.js";
 import { parallelRenderAll } from "./audio_pool.js";
 import type { WorkerFactory } from "./audio_pool.js";
@@ -50,7 +51,7 @@ w.onmessage = (e: MessageEvent) => {
     void (async () => {
         try {
             const rom = new RomFile(new Uint8Array(m.rom!));
-            const outs = await runCommands(rom, COMMANDS, (p) => w.postMessage({ type: "progress", ...p }), flag, commandOptions(fetchLoader(m.base!), m.audioRelay ? audioPool(relay) : undefined, detail));
+            const outs = await runReleaseExtraction(rom, COMMANDS, (p) => w.postMessage({ type: "progress", ...p }), flag, commandOptions(fetchLoader(m.base!), m.audioRelay ? audioPool(relay) : undefined, detail));
             const files = outs.map((f) => ({ path: f.path, producer: f.producer, args: f.args, bytes: f.bytes.buffer.slice(f.bytes.byteOffset, f.bytes.byteOffset + f.bytes.byteLength) as ArrayBuffer }));
             w.postMessage({ type: "done", files }, files.map((f) => f.bytes));
         }

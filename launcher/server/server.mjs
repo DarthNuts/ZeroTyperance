@@ -75,6 +75,21 @@ export function normalizeIp(addr) {
   return m ? m[1] : a;
 }
 
+export function isLoopbackIp(addr) {
+  const a = normalizeIp(addr);
+  return a === '::1' || (net.isIPv4(a) && a.startsWith('127.'));
+}
+
+// Behind a TLS proxy on the same computer (for example Caddy owning wss:// on another port) every socket comes from
+// loopback; with ZT_COOP_TRUST_PROXY=1 the client's address is then the LAST X-Forwarded-For entry (the one the proxy
+// appended). A header from any peer that is not loopback, or without the setting, is ignored.
+export function clientIp(sockAddr, xff, trustProxy) {
+  const a = normalizeIp(sockAddr);
+  if (!trustProxy || !isLoopbackIp(a) || typeof xff !== 'string') return a;
+  const last = normalizeIp(xff.split(',').pop().trim());
+  return net.isIP(last) ? last : a;
+}
+
 // log-safe prefix: IPv4 /24, IPv6 /48
 export function ipPrefix(addr) {
   const a = normalizeIp(addr);
@@ -252,9 +267,12 @@ export function loadConfig(env = process.env) {
     list: env.ZT_COOP_LIST === 'all' || env.ZT_COOP_LIST === 'network' ? env.ZT_COOP_LIST : null,
     lanPort: int(env.ZT_COOP_LAN_PORT, LAN_PORT),
     lanTargets: env.ZT_COOP_LAN_TARGETS ? env.ZT_COOP_LAN_TARGETS.split(',').map((x) => x.trim()).filter(Boolean) : null,
+    trustProxy: env.ZT_COOP_TRUST_PROXY === '1',
+    stunExtra: (env.ZT_COOP_STUN_EXTRA || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => (/^\d+$/.test(x) ? parseInt(x, 10) : NaN)),
   };
   for (const k of ['port', 'maxRooms', 'maxPerIp', 'lanPort']) if (!Number.isInteger(cfg[k]) || cfg[k] < 0) throw new Error(`bad ${k}`);
   if (cfg.stunPort !== 'same' && !Number.isInteger(cfg.stunPort)) throw new Error('bad ZT_COOP_STUN_PORT');
+  if (cfg.stunExtra.some((p) => !Number.isInteger(p) || p < 0 || p > 65535)) throw new Error('bad ZT_COOP_STUN_EXTRA');
   return cfg;
 }
 
@@ -270,8 +288,9 @@ export async function startServer(userCfg = {}, opts = {}) {
   const listAll = (cfg.list || (cfg.site ? 'all' : 'network')) === 'all'; // a player's own program (a site) lists every open room
   const listAllPublic = cfg.list === 'all'; // only an explicit ZT_COOP_LIST=all lists every room to public askers too
   const lanMs = opts.lanAnnounceMs ?? LAN_ANNOUNCE_MS;
-  const testBreak = opts.testBreak || ''; // test-only: 'mask' accepts unmasked frames, 'relay' drops relay forwarding, 'lan' ignores announcements, 'bridge' drops bridged frames
+  const testBreak = opts.testBreak || ''; // test-only: 'mask' accepts unmasked frames, 'relay' drops relay forwarding, 'lan' ignores announcements, 'bridge' drops bridged frames, 'proxy' ignores X-Forwarded-For
   const useTls = !!(cfg.tlsCert && cfg.tlsKey);
+  const trustProxy = !!cfg.trustProxy && testBreak !== 'proxy'; // test-only 'proxy': X-Forwarded-For ignored
   if (!!cfg.tlsCert !== !!cfg.tlsKey) throw new Error('set both ZT_COOP_TLS_CERT and ZT_COOP_TLS_KEY, or neither');
 
   const rooms = new Map();
@@ -591,7 +610,7 @@ export async function startServer(userCfg = {}, opts = {}) {
     const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
 
-    const ip = normalizeIp(sock.remoteAddress);
+    const ip = clientIp(sock.remoteAddress, req.headers['x-forwarded-for'], trustProxy);
     const c = {
       sock, ip, room: null, seat: null, closing: false, frag: null, lastSeen: Date.now(),
       winStart: Date.now(), winCount: 0, winWarned: false,
@@ -636,7 +655,7 @@ export async function startServer(userCfg = {}, opts = {}) {
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     if (u === '/health' && (req.method === 'GET' || req.method === 'HEAD')) return send_(200, 'ok');
-    if (u === ROM_PATH && romFile && (req.method === 'GET' || req.method === 'HEAD') && romServedTo(req.socket.remoteAddress)) {
+    if (u === ROM_PATH && romFile && (req.method === 'GET' || req.method === 'HEAD') && romServedTo(clientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], trustProxy))) {
       try {
         const st = fs.statSync(romFile);
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' });
@@ -701,9 +720,9 @@ export async function startServer(userCfg = {}, opts = {}) {
 
   // ---- STUN
   const udps = [];
-  let stunPort = 0;
-  if (cfg.stunPort !== 0) {
-    stunPort = cfg.stunPort === 'same' ? port : cfg.stunPort;
+  // one STUN responder on UDP port `want` (0 = any free port); returns the bound port, 0 when it could not bind
+  const bindStun = async (want) => {
+    let got = 0;
     const mk = (type, addr) => new Promise((res) => {
       const s = dgram.createSocket({ type, ipv6Only: false });
       s.on('error', () => { try { s.close(); } catch {} res(null); });
@@ -711,13 +730,20 @@ export async function startServer(userCfg = {}, opts = {}) {
         const r = parseBindingRequest(msg);
         if (r) s.send(buildBindingResponse(r.tid, rinfo.address, rinfo.port), rinfo.port, rinfo.address, () => {});
       });
-      s.bind({ port: stunPort, address: addr }, () => { stunPort = s.address().port; res(s); });
+      s.bind({ port: want, address: addr }, () => { got = s.address().port; res(s); });
     });
+    const mine = [];
     const addrs = bindUsed === '::' ? [['udp6', '::']] : [[net.isIPv6(bindUsed) ? 'udp6' : 'udp4', bindUsed]];
-    for (const [t, a] of addrs) { const s = await mk(t, a); if (s) udps.push(s); }
-    if (bindUsed === '::' && !udps.length) { const s = await mk('udp4', '0.0.0.0'); if (s) udps.push(s); }
-    if (!udps.length) stunPort = 0;
-  }
+    for (const [t, a] of addrs) { const s = await mk(t, a); if (s) mine.push(s); }
+    if (bindUsed === '::' && !mine.length) { const s = await mk('udp4', '0.0.0.0'); if (s) mine.push(s); }
+    udps.push(...mine);
+    return mine.length ? got : 0;
+  };
+  let stunPort = 0;
+  if (cfg.stunPort !== 0) stunPort = await bindStun(cfg.stunPort === 'same' ? port : cfg.stunPort);
+  // ZT_COOP_STUN_EXTRA: more STUN ports, e.g. the TLS proxy's port number, since a page asks STUN at its server's port
+  const stunExtraPorts = [];
+  for (const p of cfg.stunExtra || []) { const g = await bindStun(p); if (g) stunExtraPorts.push(g); }
 
   // ---- LAN announcements
   let lanSock = null, lanTimer = null, lanId = '';
@@ -793,7 +819,7 @@ export async function startServer(userCfg = {}, opts = {}) {
     server.closeAllConnections?.();
   });
 
-  return { port, stunPort, lan: !!lanSock, lanId, lanSeen, tls: useTls, bind: bindUsed, rooms, conns, server, reloadTls, close, config: cfg };
+  return { port, stunPort, stunExtraPorts, lan: !!lanSock, lanId, lanSeen, tls: useTls, bind: bindUsed, rooms, conns, server, reloadTls, close, config: cfg };
 }
 
 // ---------------------------------------------------------------- main
@@ -811,7 +837,7 @@ if (isMain) {
     }
   } catch (e) { console.error(`config: ${e.message}`); process.exit(2); }
   startServer(cfg).then((s) => {
-    console.log(`${new Date().toISOString()} listening ${s.tls ? 'wss' : 'ws'} tcp/${s.port} on ${s.bind}, stun udp/${s.stunPort || 'off'}`);
+    console.log(`${new Date().toISOString()} listening ${s.tls ? 'wss' : 'ws'} tcp/${s.port} on ${s.bind}, stun udp/${s.stunPort || 'off'}${s.stunExtraPorts.length ? ',' + s.stunExtraPorts.join(',') : ''}${s.config.trustProxy ? ', X-Forwarded-For from loopback' : ''}`);
     process.on('SIGHUP', () => s.reloadTls());
     const stop = async () => { await s.close(); process.exit(0); };
     process.on('SIGTERM', stop);

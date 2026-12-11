@@ -12,6 +12,7 @@ export interface AssetStore {
     getMany(md5: string, version: string, paths: readonly string[], onProgress?: (done: number, total: number) => void): Promise<(Uint8Array | undefined)[]>;
     hasOtherVersion(version: string): Promise<boolean>;
     dropOtherVersions(version: string): Promise<void>;
+    deletePaths(md5: string, version: string, paths: readonly string[]): Promise<void>;
     forget(): Promise<void>;
 }
 export function recordKey(md5: string, version: string, path: string): string {

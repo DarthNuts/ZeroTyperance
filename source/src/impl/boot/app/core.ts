@@ -38,6 +38,7 @@ import { deserializeCharselAssets } from "../../charsel/assets_parse.js";
 import { attachDeathScreens } from "./tick_kit.js";
 import { NewGameSession, charselSoundDriver, episodeOfLevelByte, floorOfLevelByte } from "./newgame.js";
 import type { IndexedPicture, NewGameStart } from "./newgame.js";
+import { FirstFrameGate, coopLevelFrameOf, levelFrameOf, presentFrame } from "./hd_first_frame.js";
 import { HdOverlay, hdDrive, hdSwitchOfPage } from "./hd_overlay.js";
 import { inventoryPicture } from "../../rend/hd/loot.js";
 import { GUARD } from "../../guard/constants.js";
@@ -486,6 +487,8 @@ export function startCore(makeDebug?: (c: CoreControl) => DebugPart): void {
         }
         let drawSuppressed = false;
         let drawStale = false;
+        const firstFrame = new FirstFrameGate();
+        const coopFirstFrame = new FirstFrameGate();
         let frameImage: ImageData | null = null;
         function present(state: ScreenState, pattern: PatternLookup): void {
             if (drawSuppressed) {
@@ -710,9 +713,21 @@ export function startCore(makeDebug?: (c: CoreControl) => DebugPart): void {
             }
             else
                 px32.fill(back);
-            ctx!.putImageData(newGameImage, 0, 0);
-            if (hdOverlay && hdDrawn())
-                hdOverlay.paint(pic, debug?.tasSession?.() ?? (phase === "newgame" ? newGame : null));
+            const hdSession = debug?.tasSession?.() ?? (phase === "newgame" ? newGame : null);
+            const lf = levelFrameOf(hdSession, pic);
+            const custom = hdOverlay !== null && hdDrawn();
+            presentFrame(firstFrame, { inLevel: lf.inLevel, start: lf.start, run: lf.run, custom, failed: hdOverlay?.hasFailed ?? false }, {
+                prepare: () => hdOverlay!.prepare(hdSession),
+                original: () => ctx!.putImageData(newGameImage!, 0, 0),
+                black: () => {
+                    ctx!.fillStyle = "#000";
+                    ctx!.fillRect(0, 0, W, H);
+                },
+                paint: () => {
+                    hdOverlay!.paint(pic, hdSession);
+                    return { drew: hdOverlay!.lastPath !== "none", failed: hdOverlay!.hasFailed };
+                },
+            });
             const cramKey = pic.cram.join(",");
             if (cramKey !== lastCram) {
                 lastCram = cramKey;
@@ -952,6 +967,8 @@ export function startCore(makeDebug?: (c: CoreControl) => DebugPart): void {
             host.pauseOpen = () => phase === "newgame" && newGame !== null && newGame.stage === "pause";
         }
         if (host)
+            host.hdFailed = () => hdOverlay?.hasFailed ?? false;
+        if (host)
             host.levelPlays = () => levelWait() !== null;
         function loop(now: number): void {
             loopFrame(clock, loopHooks, now);
@@ -1155,6 +1172,31 @@ export function startCore(makeDebug?: (c: CoreControl) => DebugPart): void {
                     const other: 0 | 1 = seat === 0 ? 1 : 0;
                     const shown: 0 | 1 = seats?.out[seat] === true && seats.out[other] !== true ? other : seat;
                     hdOverlay.paintSeat(screen.cram, session, shown, screen.indices ? { indices: screen.indices } : undefined, { own: shown === seat, coop: true });
+                },
+                coopHdFrame(core: unknown, seat: 0 | 1, screen: {
+                    readonly cram: readonly number[];
+                    readonly indices?: Uint8Array;
+                }, ports: {
+                    original(): void;
+                    black(): void;
+                }): void {
+                    const session = (core as {
+                        state?: {
+                            session?: NewGameSession;
+                        };
+                    }).state?.session ?? null;
+                    const run = session?.run ?? null;
+                    const lf = coopLevelFrameOf(session, seat);
+                    const custom = hdOverlay !== null && hdDrawn();
+                    presentFrame(coopFirstFrame, { inLevel: lf.inLevel, start: lf.start, run, custom, failed: hdOverlay?.hasFailed ?? false }, {
+                        prepare: () => hdOverlay!.prepare(session),
+                        original: ports.original,
+                        black: ports.black,
+                        paint: () => {
+                            this.coopHd!(core, seat, screen);
+                            return { drew: hdOverlay!.lastPath !== "none", failed: hdOverlay!.hasFailed };
+                        },
+                    });
                 },
                 coopHdHide(): void {
                     hdOverlay?.hide();

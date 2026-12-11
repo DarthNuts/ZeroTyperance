@@ -25,7 +25,7 @@ the results in the browser's storage. What it ships besides its code is the engi
 damage and the like, written as numbers) and the frame timing of the attract demos as measured on a console. To use
 your own copy of the ROM image instead, install with `ZT_NO_ROM=1` and pick it in the page.
 
-Version 0.3.6.
+Version 0.3.7.
 
 ## What it adds
 
@@ -37,16 +37,22 @@ The game plays as on the console. Around it ZeroTyperance adds:
 - **Smooth motion**: the view moves at your display's rate instead of the game's 12 steps a second.
 - A **Settings** menu (Gameplay, Input, Video, Sound, HD Mode HUD): the HUD's type Bar or Corners (**F10**), the
   weapon's size, the Corners map's size and opacity, the field of view, the resolution and a frame limit.
-- **Controls**: *Original* (the pad's buttons on the keyboard, a gamepad or touch controls) or *Modern* (W A S D to
+- **Controls**: *Original* (the pad's buttons on the keyboard or a gamepad) or *Modern* (W A S D to
   walk and strafe, the mouse to turn, fire and switch items, or a gamepad's two sticks). Every key and every gamepad
   button can be rebound on the Input page's Keyboard and Gamepad pages; the Gamepad page also picks the gamepad when
   more than one device is connected.
-- **Phones and tablets**: open this computer's address with the same port in the phone's browser, on the same network
-  (the Co-op page shows it once you host a room; for example `http://192.168.1.20:8802/`). The touch controls follow
-  the Controls choice: Original's pad and buttons, or Modern's stick, four buttons, the HUD's cards, map and ID card as
-  buttons and a drag to turn; a full screen button (on an iPhone, which has no full screen for pages: Share > Add to
-  Home Screen). On an iPhone or iPad the browser can run a page from a plain `http://` address without its JavaScript
-  compiler (seen on an iPhone with iOS 27), and then the first extraction there takes much longer than on a computer.
+- **Phones and tablets**: open **https://darthnuts.github.io/ZeroTyperance/** in the phone's browser: the same game
+  over https, nothing to install. The first time it asks for the ROM image: pick it, or a `.zip` archive that holds
+  it, as it is (the page finds the image by its checksum, whatever the files are called). On the same network you can
+  also open this computer's address with the same port (the Co-op page shows it once you host a room; for example
+  `http://192.168.1.20:8802/`), which takes this computer's ROM image; but on an iPhone or iPad the browser can run a
+  page from a plain `http://` address without its JavaScript compiler (seen with iOS 27), and then the first
+  extraction takes much longer than over https. The touch controls have their own page, Settings > Input > Touch
+  controls: the Actions layout (a stick, four buttons - fire, jump, crouch, next item - and the HUD's cards, map and
+  ID card as buttons) or the pad's A B C buttons; the stick turns or strafes; a drag on an empty part of the screen
+  does nothing, strafes or turns. The same layout works on every screen under either Controls choice. A full screen
+  button (on an iPhone, which has no full screen for pages: Share > Add to Home Screen). The web page is always the
+  latest release: for co-op with it, update ZeroTyperance on the computer too.
 - **Online co-op** (beta) for two players over your local network or the internet (see Co-op below).
 - **Passwords** (yours are kept for a quick start), **save states**, ten **cheat** switches and a game speed switch.
 - **Voice mode**: how often the announcer may repeat itself.
@@ -56,10 +62,10 @@ The game plays as on the console. Around it ZeroTyperance adds:
 
 **Windows:** from the [latest release](https://github.com/DarthNuts/ZeroTyperance/releases/latest) download
 
-- **`ZeroTyperance-0.3.6-setup.exe`**, the installer: no administrator rights; it installs into
+- **`ZeroTyperance-0.3.7-setup.exe`**, the installer: no administrator rights; it installs into
   `%LOCALAPPDATA%\Programs\ZeroTyperance`, adds a Start menu entry (and, if you tick it, a desktop shortcut) and an
   entry in Settings → Apps for uninstalling. Running a newer setup later updates the game.
-- or **`ZeroTyperance-0.3.6-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
+- or **`ZeroTyperance-0.3.7-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
   `ZeroTyperance.exe` in its folder.
 
 Both include Node.js 24.22.2 and download the ROM image (see above) when installed or first started. The files
@@ -134,7 +140,7 @@ in `recompdata` and are not in the backups.
   list or typed, as on the Password page) and tells the other the room code; the other chooses **Co-op → Join a game** and
   types it (two players behind the same router can also pick the room by its name from the list, then type the
   code). The game goes through the ZeroTyperance co-op server at `85.235.151.36`
-  (TCP and UDP port 47810): no port forwarding. When the host cannot reach that server, the room opens on the host's
+  (TCP and UDP port 47811): no port forwarding. When the host cannot reach that server, the room opens on the host's
   own program instead, and a player on another network then needs the host's address, as below.
 - **Same network:** works as above; without the co-op server the Join page still lists the open games of your
   local network (or open the host's address, for example `http://192.168.1.20:8802/`, and enter the room code).
@@ -163,13 +169,16 @@ in `recompdata` and are not in the backups.
 - While it runs it announces its open games on your local network once a second (UDP port 47811), with your
   computer's name and the rooms' names (never their codes).
 - **The co-op server.** Only when a player chooses Host a game or Join a game with the Server row empty does the
-  page connect to the co-op server at `85.235.151.36` (TCP and UDP port 47810), which the author of ZeroTyperance
+  page connect to the co-op server at `85.235.151.36` (TCP and UDP port 47811), which the author of ZeroTyperance
   runs. It sees your IP address, the room's name and code and the network addresses your browser offers for the direct
   connection to the other player (which can include your address on your local network). It passes the two pages'
   connection setup to each other, and it carries the game's messages when the two browsers cannot connect directly.
-  Its connections are not encrypted (`ws://`). The co-op program on that server stores nothing; its log keeps the
+  Its connections are encrypted (`wss://`; 0.3.6 and older use port 47810 without encryption). The co-op program on that server stores nothing; its log keeps the
   time, the event, the room code and only the network part of your address (the first three numbers of an IPv4
   address, the first 48 bits of an IPv6 one). Type another server into **Co-op → Server** to use only that one.
+- **The web page** at `darthnuts.github.io` is served by GitHub Pages: GitHub sees your IP address and browser, as
+  for any page it hosts. Apart from co-op, if you use it, the page itself sends nothing anywhere: the ROM image or archive you pick is read in the
+  page, and the extracted files stay in the browser's storage.
 - No telemetry: apart from that server, the page and the program contact nothing else. The one-line installers
   contact only GitHub (this release), nodejs.org (Node.js) and technopop.net or web.archive.org (the ROM image); the
   Windows setup and portable app, which carry Node.js, only technopop.net or web.archive.org (the ROM image).

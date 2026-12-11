@@ -57,7 +57,55 @@ export const HTTPS_WS_TEXT = "an https page cannot reach a ws:// server: open th
 export function blockedByHttps(page: {
     readonly protocol: string;
 } | null, url: string): boolean {
-    return page !== null && page.protocol === "https:" && /^ws:\/\//i.test(url);
+    if (TEST_ONLY_HTTPS.openWs)
+        return false;
+    return page !== null && page.protocol === "https:" && /^ws:\/\//i.test(url) && !isLoopbackServer(url);
+}
+export const TEST_ONLY_HTTPS = { openWs: false };
+export function isLoopbackServer(url: string): boolean {
+    const h = /^wss?:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/i.exec(url);
+    const host = h ? h[1]!.toLowerCase() : "";
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+}
+export const HTTPS_WSS_TEXT = "this page is loaded over https: the co-op server needs a wss:// address";
+export function httpsWssLine(urls: readonly string[]): string { return `${HTTPS_WSS_TEXT} (${urls.join(", ")})`; }
+export const NO_SERVER_TEXT = "no co-op server: type one in Server";
+export const HEALTH_PATH = "/health";
+export const HEALTH_BODY = "ok";
+export async function askHealth(page: {
+    readonly protocol: string;
+    readonly host: string;
+}, ms: number, fetchFn: (url: string, init: {
+    signal?: AbortSignal;
+}) => Promise<{
+    status: number;
+    text(): Promise<string>;
+}>, timers: {
+    setTimeout(fn: () => void, ms: number): unknown;
+    clearTimeout(h: unknown): void;
+} = { setTimeout: (fn, t) => setTimeout(fn, t), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }): Promise<boolean> {
+    const abort = typeof AbortController === "function" ? new AbortController() : undefined;
+    let h: unknown = null;
+    const late = new Promise<boolean>((resolve) => { h = timers.setTimeout(() => { h = null; try {
+        abort?.abort();
+    }
+    catch { } resolve(false); }, ms); });
+    const asked = (async (): Promise<boolean> => {
+        try {
+            const res = await fetchFn(`${page.protocol}//${page.host}${HEALTH_PATH}`, abort ? { signal: abort.signal } : {});
+            return res.status === 200 && (await res.text()).trim() === HEALTH_BODY;
+        }
+        catch {
+            return false;
+        }
+    })();
+    try {
+        return await Promise.race([asked, late]);
+    }
+    finally {
+        if (h !== null)
+            timers.clearTimeout(h);
+    }
 }
 export class Unreachable extends Error {
     constructor(readonly url: string) { super(`cannot reach the co-op server (${url})`); this.name = "Unreachable"; }

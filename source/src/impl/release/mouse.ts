@@ -23,6 +23,7 @@ export class OriginalMouse {
     private sens: number;
     private acc = 0;
     private held = 0;
+    private touchLive = false;
     private btnB = false;
     private btnC = false;
     private readonly clock = new BlankClock();
@@ -42,11 +43,20 @@ export class OriginalMouse {
         const cap = this.c.drain * this.c.capBlanks;
         this.acc = Math.min(cap, Math.max(-cap, this.acc + movementX * this.sens));
     }
+    touchMove(dx: number): void {
+        if (!Number.isFinite(dx) || dx === 0)
+            return;
+        const cap = this.c.drain * this.c.capBlanks;
+        this.acc = Math.min(cap, Math.max(-cap, this.acc + dx * this.sens));
+        this.touchLive = true;
+    }
     blank(): number {
-        if (!this.enabled) {
+        if (!this.enabled && !this.touchLive) {
             this.held = 0;
             return 0;
         }
+        if (this.acc === 0)
+            this.touchLive = false;
         const dir = this.acc > 0 ? 1 : this.acc < 0 ? -1 : 0;
         if (this.acc > 0)
             this.acc = Math.max(0, this.acc - this.c.drain);
@@ -70,13 +80,13 @@ export class OriginalMouse {
             this.btnC = down;
     }
     bits(): number {
-        if (!this.enabled)
-            return 0;
         let b = 0;
         if (this.held > 0)
             b |= 1 << PAD_BIT.RIGHT;
         if (this.held < 0)
             b |= 1 << PAD_BIT.LEFT;
+        if (!this.enabled)
+            return b;
         if (this.btnB)
             b |= 1 << PAD_BIT.B;
         if (this.btnC)
@@ -85,6 +95,7 @@ export class OriginalMouse {
     }
     reset(): void {
         this.acc = 0;
+        this.touchLive = false;
         this.held = 0;
         this.btnB = false;
         this.btnC = false;

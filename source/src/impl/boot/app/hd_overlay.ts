@@ -170,6 +170,7 @@ export class HdOverlay {
     private tilesCopy: Uint8Array | null = null;
     private plane: SkyPlane | undefined;
     private failed = false;
+    get hasFailed(): boolean { return this.failed; }
     private readonly lootBySeat: [
         LootTracker | null,
         LootTracker | null
@@ -289,12 +290,15 @@ export class HdOverlay {
         this.lastPath = "none";
     }
     private staticsFor(env: TickEnv, snap: ViewSnapshot): HdStatics | null {
+        return this.staticsOfFloor(env, snap.floor_key.episode, snap.floor_key.floor);
+    }
+    private staticsOfFloor(env: TickEnv, episode: number, floorNumber: number): HdStatics | null {
         if (!env.rendAssets)
             return null;
-        const key = `${snap.floor_key.episode}:${snap.floor_key.floor}`;
+        const key = `${episode}:${floorNumber}`;
         if (this.floorStatics && this.floorStatics.env === env && this.floorStatics.key === key)
             return this.floorStatics.statics;
-        const floor = floorDocFrom(env.mapsDoc, snap.floor_key.floor, env.R.MAP_SIDE);
+        const floor = floorDocFrom(env.mapsDoc, floorNumber, env.R.MAP_SIDE);
         let sky: HdStatics["sky"] = null;
         if (env.sky) {
             const plane = skyPlaneFrom(env.sky.assets, env.sky.C);
@@ -424,6 +428,32 @@ export class HdOverlay {
     }
     private viewCols = 128;
     private viewRows = 80;
+    prepare(session: NewGameSession | null): void {
+        if (this.failed)
+            return;
+        const run = session?.run ?? null;
+        if (!run)
+            return;
+        try {
+            const env = run.deps.env;
+            this.attach(run.state, env);
+            const level = run.state.world.level;
+            this.staticsOfFloor(env, level.episode.value, level.sub_id);
+            const pathChoice: HdPath = this.sw?.path ?? "gl";
+            if ((pathChoice === "gl" || pathChoice === "both") && HdGl.available()) {
+                const cv = this.canvasFor("gl");
+                if (this.gl === null) {
+                    cv.style.display = "none";
+                    this.gl = new HdGl(cv, this.C);
+                }
+            }
+        }
+        catch (e) {
+            this.failed = true;
+            this.hide();
+            console.warn(`HD overlay stopped: ${e instanceof Error ? e.message : String(e)}`);
+        }
+    }
     paint(pic: IndexedPicture, session: NewGameSession | null): void {
         if (!session || !session.run || (session.stage !== "play" && session.stage !== "ended") || pic.display !== 1 || pic.indices === null)
             return this.hide();

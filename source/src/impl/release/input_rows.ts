@@ -1,7 +1,7 @@
 import type { Action, KeyBindings, PadBindings } from "./input.js";
 import type { ModernAction, ModernBindings } from "./modern_input.js";
 export type InputScheme = "original" | "modern";
-export type InputRowKind = "controls" | "keyboard_page" | "gamepad_page" | "device" | "binding" | "defaults" | "modern_binding" | "modern_defaults" | "touch" | "mouse" | "mouse_sensitivity" | "modern_sensitivity" | "modern_accel" | "modern_decel" | "modern_smoothing" | "turn_cap" | "selection" | "crouch_toggle" | "turn_backlog" | "raw_mouse" | "stick_speed";
+export type InputRowKind = "controls" | "keyboard_page" | "gamepad_page" | "device" | "binding" | "defaults" | "modern_binding" | "modern_defaults" | "touch_page" | "touch_show" | "touch_layout" | "touch_stick" | "touch_area" | "mouse" | "mouse_sensitivity" | "modern_sensitivity" | "modern_accel" | "modern_decel" | "modern_smoothing" | "turn_cap" | "selection" | "crouch_toggle" | "turn_backlog" | "raw_mouse" | "stick_speed";
 export const turnBacklogText = (v: "steps6" | "unlimited"): string => (v === "steps6" ? "6 steps" : "No limit");
 export interface InputRowDesc {
     kind: InputRowKind;
@@ -19,7 +19,7 @@ export interface InputRowsSpec {
 }
 export const MOTION_LOG_ROW = "motion_log";
 export const ORIGINAL_PREFIX = "Original: ";
-export type InputPage = "input" | "keyboard" | "gamepad";
+export type InputPage = "input" | "keyboard" | "gamepad" | "touch";
 export function bindingRowLayout(s: InputRowsSpec): InputRowDesc[] {
     const bind = (a: string, prefix = ""): InputRowDesc => ({ kind: "binding", action: a, label: prefix + s.labels[a]! });
     const actions = s.motionLog === true ? s.actions : s.actions.filter((a) => a !== MOTION_LOG_ROW);
@@ -43,16 +43,33 @@ export function gamepadRowLayout(s: InputRowsSpec): InputRowDesc[] {
         ...(s.scheme === "modern" ? [{ kind: "stick_speed", label: "Stick turn speed" } as InputRowDesc] : []),
     ];
 }
-export const pageRowLayout = (page: InputPage, s: InputRowsSpec): InputRowDesc[] => page === "keyboard" ? keyboardRowLayout(s) : page === "gamepad" ? gamepadRowLayout(s) : inputRowLayout(s);
+export function touchRowLayout(): InputRowDesc[] {
+    return [
+        { kind: "touch_show", label: "Show" },
+        { kind: "touch_layout", label: "Buttons" },
+        { kind: "touch_stick", label: "Stick" },
+        { kind: "touch_area", label: "Empty area" },
+    ];
+}
+export const TOUCH_SHOW_VALUES = ["auto", "on", "off"] as const;
+export const TOUCH_LAYOUT_VALUES = ["actions", "abc"] as const;
+export const TOUCH_STICK_VALUES = ["turn", "strafe"] as const;
+export const TOUCH_AREA_VALUES = ["off", "strafe", "turn"] as const;
+const TOUCH_TEXTS: Readonly<Record<string, string>> = { auto: "Auto", on: "On", off: "Off", actions: "Actions", abc: "ABC", turn: "Turn", strafe: "Strafe" };
+export const touchValueText = (v: string): string => TOUCH_TEXTS[v] ?? v;
+export function stepChoice<T>(values: readonly T[], now: T, delta: number): T {
+    const n = values.length;
+    const i = Math.max(0, values.indexOf(now));
+    return values[(((i + delta) % n) + n) % n]!;
+}
+export const pageRowLayout = (page: InputPage, s: InputRowsSpec): InputRowDesc[] => page === "keyboard" ? keyboardRowLayout(s) : page === "gamepad" ? gamepadRowLayout(s) : page === "touch" ? touchRowLayout() : inputRowLayout(s);
 export function inputRowLayout(s: InputRowsSpec): InputRowDesc[] {
     const controls: InputRowDesc = { kind: "controls", label: "Controls" };
-    const touch: InputRowDesc = { kind: "touch", label: "Touch controls" };
-    const pages: InputRowDesc[] = [{ kind: "keyboard_page", label: "Keyboard" }, { kind: "gamepad_page", label: "Gamepad" }];
+    const pages: InputRowDesc[] = [{ kind: "keyboard_page", label: "Keyboard" }, { kind: "gamepad_page", label: "Gamepad" }, { kind: "touch_page", label: "Touch controls" }];
     if (s.scheme === "original") {
         return [
             controls,
             ...pages,
-            touch,
             { kind: "mouse", label: "Mouse" },
             { kind: "mouse_sensitivity", label: "Mouse sensitivity" },
             { kind: "raw_mouse", label: "Raw mouse" },
@@ -70,7 +87,6 @@ export function inputRowLayout(s: InputRowsSpec): InputRowDesc[] {
         { kind: "turn_backlog", label: "Turn backlog" },
         { kind: "selection", label: "Selection" },
         { kind: "crouch_toggle", label: "Crouch toggle" },
-        touch,
     ];
 }
 export const CLEAR_KEY_CODES: readonly string[] = ["Delete", "Backspace"];

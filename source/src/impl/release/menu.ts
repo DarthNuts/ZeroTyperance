@@ -1,4 +1,4 @@
-export type PageId = "root" | "settings" | "gameplay" | "password" | "coop" | "states" | "input" | "keyboard" | "gamepad" | "video" | "sound" | "hd_hud" | "cheats" | "about";
+export type PageId = "root" | "settings" | "gameplay" | "password" | "coop" | "states" | "input" | "keyboard" | "gamepad" | "touch" | "video" | "sound" | "hd_hud" | "cheats" | "about";
 export type MenuKey = "up" | "down" | "left" | "right" | "choose" | "back";
 export interface RowDef {
     readonly page: Exclude<PageId, "root">;
@@ -14,13 +14,14 @@ export const SETTINGS_ROWS: readonly RowDef[] = [
     { page: "sound", label: "Sound" },
     HD_HUD_ROW,
 ];
-export type InputSubPage = "keyboard" | "gamepad";
+export type InputSubPage = "keyboard" | "gamepad" | "touch";
 export const INPUT_SUB_PAGES: readonly {
     readonly page: InputSubPage;
     readonly label: string;
 }[] = [
     { page: "keyboard", label: "Keyboard" },
     { page: "gamepad", label: "Gamepad" },
+    { page: "touch", label: "Touch controls" },
 ];
 export const ROWS: readonly RowDef[] = [
     { page: "password", label: "Password" },
