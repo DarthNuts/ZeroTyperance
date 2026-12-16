@@ -88,6 +88,11 @@ distribution". На той же странице сказано, что част
 не подписаны, поэтому Windows SmartScreen может сказать «Система Windows защитила ваш компьютер»: нажмите
 **Подробнее**, затем **Выполнить в любом случае**.
 
+**Linux с RecompLauncher** (например, Steam Deck): в релизе есть и **`ZeroTyperance-0.3.8-Linux-x64.tar.gz`** —
+игра с Node.js 24.22.2 и программой запуска `zerotyperance.sh`, сделанная для RecompLauncher; на Linux он
+выбирает её сам (см. «Игра»). Если распаковать архив вручную куда угодно, `./zerotyperance.sh` работает так же, как
+команда `zerotyperance` ниже.
+
 Windows, через PowerShell (устанавливает команду `zerotyperance`):
 
 ```powershell
@@ -131,8 +136,11 @@ zerotyperance
 - Чтобы остановить программу, закройте её окно или нажмите Ctrl+C.
 - Параметры: `--port N`, `--no-open`, `--rom FILE` (своя копия образа ROM).
 
-**RecompLauncher** (Windows): его экран настройки попросит ваш образ ROM и проверит его. Затем Play открывает окно
-игры, а закрытие этого окна завершает игру. Образ ROM игра тогда не скачивает.
+**RecompLauncher** (Windows, Linux): его экран настройки попросит ваш образ ROM и проверит его. Затем Play открывает
+окно игры, а закрытие этого окна завершает игру. На Linux это окно Chrome, Chromium, Edge или Brave (в том числе
+Flatpak; геймпады проверены с Chrome из Flatpak на Steam Deck, включая его собственное управление). Если ни одного из этих браузеров нет, игра
+откроется в браузере по умолчанию и будет работать, пока RecompLauncher её не остановит. Образ ROM игра тогда не
+скачивает.
 
 ### Где хранятся настройки
 
@@ -251,6 +259,7 @@ curl -fsSL https://github.com/DarthNuts/ZeroTyperance/releases/latest/download/i
   - `fetch_rom.mjs` — загрузка образа ROM;
   - `make_icon.py` — рисует `zt.ico`;
   - `recomplauncher.json` — файл настройки для RecompLauncher.
+- **`linux/`** — Linux-пакет: программа запуска `zerotyperance.sh` и его `recomplauncher.json`.
 
 ## Благодарности
 

@@ -72,6 +72,11 @@ Both include Node.js 24.22.2 and download the ROM image (see above) when install
 are not code-signed, so Windows SmartScreen may say "Windows protected your PC": choose **More info**, then **Run
 anyway**.
 
+**Linux with RecompLauncher** (a Steam Deck, for example): the release also has
+**`ZeroTyperance-0.3.8-Linux-x64.tar.gz`**, the game with Node.js 24.22.2 and its start program
+`zerotyperance.sh`, made for RecompLauncher, which picks it on Linux by itself (see Play). Unpacked anywhere by hand,
+`./zerotyperance.sh` works as the `zerotyperance` command below does.
+
 Windows, from PowerShell instead (installs the `zerotyperance` command):
 
 ```powershell
@@ -112,8 +117,11 @@ the page checks the ROM image and extracts the assets once (a few minutes); with
 you to pick one. Close the program's window, or
 press Ctrl+C, to stop it. Options: `--port N`, `--no-open`, `--rom FILE` (your own copy of the ROM image).
 
-**RecompLauncher** (Windows): its setup screen asks for your ROM image and checks it; Play then opens the game's
-window, and closing that window ends the game. The game does not download the ROM image then.
+**RecompLauncher** (Windows, Linux): its setup screen asks for your ROM image and checks it; Play then opens the
+game's window, and closing that window ends the game. On Linux that window is a Chrome, Chromium, Edge or Brave app
+window (the Flatpak ones too; game pads were tested with Chrome's Flatpak on a Steam Deck, its own controls
+included); with none of these browsers the game opens in your default browser and runs until RecompLauncher stops it. The game does not download the ROM image
+then.
 
 ### Where your settings are kept
 
@@ -211,7 +219,8 @@ release adds). The audio renderer's C source is in `audio/`. `launcher/` holds t
 beside the page: `launch.mjs` (the `zerotyperance` command), `server/server.mjs` (the local web and co-op server) and
 `unzip1.mjs` (unpacks the ROM image's zip). `windows/` holds the Windows app's sources: `launcher.c` and
 `launcher.rc` (`ZeroTyperance.exe`, built with MinGW-w64), `setup.nsi` (the installer, NSIS 3), `fetch_rom.mjs` (the
-ROM image download), `make_icon.py` (draws `zt.ico`) and `recomplauncher.json` (RecompLauncher's setup file).
+ROM image download), `make_icon.py` (draws `zt.ico`) and `recomplauncher.json` (RecompLauncher's setup file). `linux/` holds the Linux
+package's start program `zerotyperance.sh` and its `recomplauncher.json`.
 
 ## Credits
 
