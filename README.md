@@ -25,7 +25,7 @@ the results in the browser's storage. What it ships besides its code is the engi
 damage and the like, written as numbers) and the frame timing of the attract demos as measured on a console. To use
 your own copy of the ROM image instead, install with `ZT_NO_ROM=1` and pick it in the page.
 
-Version 0.3.9.
+Version 0.3.10.
 
 ## What it adds
 
@@ -62,10 +62,10 @@ The game plays as on the console. Around it ZeroTyperance adds:
 
 **Windows:** from the [latest release](https://github.com/DarthNuts/ZeroTyperance/releases/latest) download
 
-- **`ZeroTyperance-0.3.9-setup.exe`**, the installer: no administrator rights; it installs into
+- **`ZeroTyperance-0.3.10-setup.exe`**, the installer: no administrator rights; it installs into
   `%LOCALAPPDATA%\Programs\ZeroTyperance`, adds a Start menu entry (and, if you tick it, a desktop shortcut) and an
   entry in Settings → Apps for uninstalling. Running a newer setup later updates the game.
-- or **`ZeroTyperance-0.3.9-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
+- or **`ZeroTyperance-0.3.10-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
   `ZeroTyperance.exe` in its folder.
 
 Both include Node.js 24.22.2 and download the ROM image (see above) when installed or first started. The files
@@ -73,7 +73,7 @@ are not code-signed, so Windows SmartScreen may say "Windows protected your PC":
 anyway**.
 
 **Linux with RecompLauncher** (a Steam Deck, for example): the release also has
-**`ZeroTyperance-0.3.9-Linux-x64.tar.gz`**, the game with Node.js 24.22.2 and its start program
+**`ZeroTyperance-0.3.10-Linux-x64.tar.gz`**, the game with Node.js 24.22.2 and its start program
 `zerotyperance.sh`, made for RecompLauncher, which picks it on Linux by itself (see Play). Unpacked anywhere by hand,
 `./zerotyperance.sh` works as the `zerotyperance` command below does.
 
@@ -225,8 +225,9 @@ release adds). The audio renderer's C source is in `audio/`. `launcher/` holds t
 beside the page: `launch.mjs` (the `zerotyperance` command), `server/server.mjs` (the local web and co-op server) and
 `unzip1.mjs` (unpacks the ROM image's zip). `windows/` holds the Windows app's sources: `launcher.c` and
 `launcher.rc` (`ZeroTyperance.exe`, built with MinGW-w64), `setup.nsi` (the installer, NSIS 3), `fetch_rom.mjs` (the
-ROM image download), `make_icon.py` (draws `zt.ico`) and `recomplauncher.json` (RecompLauncher's setup file). `linux/` holds the Linux
-package's start program `zerotyperance.sh` and its `recomplauncher.json`.
+ROM image download) and `make_icon.py` (draws `zt.ico`). `linux/` holds the Linux package's start program
+`zerotyperance.sh`. `recomplauncher.json` at the top is RecompLauncher's setup file, the same one in the Windows zip and
+the Linux package (it starts `ZeroTyperance.exe` on Windows, `zerotyperance.sh` on Linux).
 
 ## Credits
 

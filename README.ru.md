@@ -27,7 +27,7 @@ distribution". На той же странице сказано, что част
 демо-роликов, измеренный на консоли. Чтобы взять свою копию образа ROM, установите игру с `ZT_NO_ROM=1` и выберите
 файл на странице.
 
-Версия 0.3.9.
+Версия 0.3.10.
 
 ## Что добавлено
 
@@ -74,21 +74,21 @@ distribution". На той же странице сказано, что част
 **Windows:** скачайте со страницы [последнего релиза](https://github.com/DarthNuts/ZeroTyperance/releases/latest)
 один из двух вариантов.
 
-- **`ZeroTyperance-0.3.9-setup.exe`** — установщик:
+- **`ZeroTyperance-0.3.10-setup.exe`** — установщик:
   - права администратора не нужны;
   - ставит игру в `%LOCALAPPDATA%\Programs\ZeroTyperance`;
   - добавляет пункт в меню «Пуск» (и ярлык на рабочем столе, если отметить);
   - добавляет запись в «Параметры → Приложения» для удаления.
 
   Запуск более нового установщика позже обновляет игру.
-- **`ZeroTyperance-0.3.9-Windows-x64.zip`** — переносная версия: распакуйте куда угодно (подойдёт и флешка) и
+- **`ZeroTyperance-0.3.10-Windows-x64.zip`** — переносная версия: распакуйте куда угодно (подойдёт и флешка) и
   запустите `ZeroTyperance.exe` в этой папке.
 
 Оба варианта содержат Node.js 24.22.2 и скачивают образ ROM (см. выше) при установке или первом запуске. Файлы
 не подписаны, поэтому Windows SmartScreen может сказать «Система Windows защитила ваш компьютер»: нажмите
 **Подробнее**, затем **Выполнить в любом случае**.
 
-**Linux с RecompLauncher** (например, Steam Deck): в релизе есть и **`ZeroTyperance-0.3.9-Linux-x64.tar.gz`** —
+**Linux с RecompLauncher** (например, Steam Deck): в релизе есть и **`ZeroTyperance-0.3.10-Linux-x64.tar.gz`** —
 игра с Node.js 24.22.2 и программой запуска `zerotyperance.sh`, сделанная для RecompLauncher; на Linux он
 выбирает её сам (см. «Игра»). Если распаковать архив вручную куда угодно, `./zerotyperance.sh` работает так же, как
 команда `zerotyperance` ниже.
@@ -264,9 +264,10 @@ curl -fsSL https://github.com/DarthNuts/ZeroTyperance/releases/latest/download/i
   - `launcher.c` и `launcher.rc` — `ZeroTyperance.exe`, собирается MinGW-w64;
   - `setup.nsi` — установщик, NSIS 3;
   - `fetch_rom.mjs` — загрузка образа ROM;
-  - `make_icon.py` — рисует `zt.ico`;
-  - `recomplauncher.json` — файл настройки для RecompLauncher.
-- **`linux/`** — Linux-пакет: программа запуска `zerotyperance.sh` и его `recomplauncher.json`.
+  - `make_icon.py` — рисует `zt.ico`.
+- **`linux/`** — Linux-пакет: программа запуска `zerotyperance.sh`.
+- **`recomplauncher.json`** — файл настройки для RecompLauncher, один и тот же в zip для Windows и в Linux-пакете
+  (на Windows запускает `ZeroTyperance.exe`, на Linux — `zerotyperance.sh`).
 
 ## Благодарности
 

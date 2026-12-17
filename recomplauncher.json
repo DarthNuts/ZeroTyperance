@@ -29,7 +29,8 @@
   ],
   "start": {
     "program": [
-      "ZeroTyperance.exe"
+      "ZeroTyperance.exe",
+      "zerotyperance.sh"
     ],
     "args": [
       "--port",
@@ -182,6 +183,9 @@
   "system": {
     "windows": {
       "version": "10"
+    },
+    "linux": {
+      "glibc": "2.28"
     }
   }
 }
