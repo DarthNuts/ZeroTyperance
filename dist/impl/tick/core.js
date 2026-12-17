@@ -2020,13 +2020,21 @@ export function seatPauseRequests(state, driver, requests, emit) {
     for (const n of requests)
         soundRequest(driver, state.env.sounds, n, { musicOn: o.music, sfxOn: o.sfx, voiceOn: o.pcm_voice, announcing: false, delayTimer: state.hidden.delayTimer }, emit);
 }
+export function pauseEntriesOf(state, floorEntries, carriedEntry) {
+    return {
+        countedFloor: state.hidden.countedFloor,
+        entries: Array.from({ length: Math.max(floorEntries.length, state.floorEntries.length) }, (_, f) => (state.floorEntries[f] ? state.floorEntries[f] : floorEntries[f] ?? "")),
+        carried: carriedEntry,
+    };
+}
 function pauseInputsOf(state, floorEntries, carriedEntry, gameCram) {
     const { world, env } = state;
     const cram = gameCram ?? state.lastPicture?.cram ?? null;
+    const shown = pauseEntriesOf(state, floorEntries, carriedEntry);
     const inputs = {
         episode: world.level.episode.value,
         playerFloor: state.floorNumber,
-        countedFloor: state.hidden.countedFloor,
+        countedFloor: shown.countedFloor,
         countdown: world.floor.secured_phase,
         pos: { x: s16(world.player.pos.x), y: s16(world.player.pos.y) },
         frame: world.core.frame,
@@ -2034,8 +2042,8 @@ function pauseInputsOf(state, floorEntries, carriedEntry, gameCram) {
         cells: state.blocks,
         classOfBlock: env.classOfBlock,
         gameCram: cram === null ? new Array(64).fill(0) : Array.from({ length: 64 }, (_, i) => cram[i] ?? 0),
-        entries: Array.from({ length: Math.max(floorEntries.length, state.floorEntries.length) }, (_, f) => (state.floorEntries[f] ? state.floorEntries[f] : floorEntries[f] ?? "")),
-        carried: carriedEntry,
+        entries: shown.entries,
+        carried: shown.carried,
     };
     if (cram === null)
         state.guardPairs?.notes.push("the pause screen's set-up found no palette of the game's picture: lines 0, 1 and 3 are 0 (ZT-UI-PAUSE 4.3)");

@@ -126,9 +126,9 @@ export function withWizardValues(s, v) {
 }
 export function finishWizard(s, v) {
     const w = withWizardValues(s, v);
-    return { ...w, setup: { done: true } };
+    return { ...w, setup: { ...w.setup, done: true } };
 }
 export function closeWizard(s, initial, initialHd) {
     const w = withWizardValues(s, initial);
-    return { ...w, ...(initialHd !== undefined ? { video: { ...w.video, hd: { ...initialHd } } } : {}), setup: { done: true } };
+    return { ...w, ...(initialHd !== undefined ? { video: { ...w.video, hd: { ...initialHd } } } : {}), setup: { ...w.setup, done: true } };
 }

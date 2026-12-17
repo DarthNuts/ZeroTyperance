@@ -1,3 +1,4 @@
+import { Question } from "./question.js";
 export const HD_SWITCH_KEYS = ["zt.hd", "zt.hdres"];
 export const ABOUT_ROWS = [
     { id: "reextract", label: "Re-extract", deletes: "" },
@@ -26,19 +27,7 @@ export async function runStorageAction(a, t) {
     if (a === "forget")
         await t.states.clear();
 }
-export class StorageQuestion {
-    action;
-    choice = "no";
-    constructor(action) {
-        this.action = action;
-    }
-    press(key) {
-        if (key === "left" || key === "right") {
-            this.choice = this.choice === "no" ? "yes" : "no";
-            return null;
-        }
-        if (key === "back")
-            return "no";
-        return this.choice;
-    }
+export function storageQuestion(a) {
+    const row = ABOUT_ROWS.find((r) => r.id === a);
+    return new Question(`${row.label}?`, `${row.deletes.charAt(0).toUpperCase()}${row.deletes.slice(1)}.`);
 }

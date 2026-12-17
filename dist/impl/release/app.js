@@ -28,7 +28,11 @@ import { paintScreen, realGameOver, realOwnPause, realPartnerInfo, realSeatScree
 import { STEP_CLOCK_TICK_MS, STEP_CLOCK_WORKER_SOURCE, workerStepClock } from "./step_clock.js";
 import { netConstantsFrom } from "../net/constants.js";
 import { ORIGINAL_SCHEME, packModernPad } from "../net/scheme.js";
-import { INPUT_SUB_PAGES, MenuModel, ROWS, SETTINGS_ROW, SETTINGS_ROWS, menuKeyOf } from "./menu.js";
+import { HOWTO_ROW, INPUT_SUB_PAGES, MenuModel, ROWS, SETTINGS_ROW, SETTINGS_ROWS, menuKeyOf } from "./menu.js";
+import { iconOf, isWide, tileCss } from "./tiles.js";
+import { howToAtStart, howToCards, howToLayout, keyName as keyNameOf } from "./howto.js";
+import { ANSWERS, Question, TEST_ONLY_QUESTION } from "./question.js";
+import { familyCss } from "./fonts.js";
 import { SetupWizard, VOICE_INTERVAL_LABEL, closeWizard, finishWizard, withWizardValues } from "./wizard.js";
 import { CHEAT_ROWS, FIX990_ROW, cheatValue, stepCheat } from "./cheats_page.js";
 import { freeEntryProblem, loadAlphabet, loadPasswords } from "./quickstart.js";
@@ -40,9 +44,11 @@ import { RENDERER_LABELS, rendererChoice } from "./settings.js";
 import { GAMEPLAY_ROW_IDS, HAND_SIZE_MAX_TENTHS, HAND_SIZE_MIN_TENTHS, INTRO_MODES, VOICE_INTERVAL_MAX, VOICE_INTERVAL_MIN, VOICE_MODES, MAP_OPACITY_MAX, MAP_OPACITY_STEP, cycle, adjustHdRow, drawnRenderer, hdDrawSettings, hudPageShown, hudRowIds, rendererNote, videoRowIds } from "./settings.js";
 import { mountPing, pingRefresher } from "./ping.js";
 import { hasWebgl2 } from "./webgl2_check.js";
+import { withAddressChoices } from "./address_settings.js";
 import { hdConstantsFrom } from "../rend/hd/constants.js";
 import { placeConstantsFrom, setPlaceConstants } from "../coop/place.js";
-import { ABOUT_ROWS, StorageQuestion } from "./storage_actions.js";
+import { ABOUT_ROWS, storageQuestion } from "./storage_actions.js";
+import { QUIT_QUESTION, quitRowShown } from "./quit.js";
 export const PASSWORD_URLS = ["password_floors"];
 export const ALPHABET_URLS = ["password_codec"];
 export const MODERN_URLS = ["player_modern"];
@@ -72,24 +78,8 @@ const MODERN_LABELS = {
 };
 const PERCENT_MAX = 100;
 const INTRO_LABELS = { none: "None", start: "By Start button", skip: "Skip" };
-export const STYLE = `
-.zt-root{position:fixed;inset:0;background:#000;color:#ddd;font:16px/1.5 sans-serif}
-.zt-menu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);z-index:2}
-.zt-panel{min-width:360px;max-width:92vw;max-height:92vh;overflow:auto;padding:16px 24px;border:1px solid #666;background:#111}
-.zt-panel h1{font-size:20px;margin:0 0 8px}
-.zt-row{padding:2px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:24px}
-.zt-row.sel{background:#335;color:#fff}
-.zt-back{padding:2px 10px;margin-top:8px;cursor:pointer;border-top:1px solid #444}
-.zt-cell{padding:0 2px;cursor:pointer}
-.zt-mark{padding:0 6px;cursor:pointer}
-.zt-mark.dim{opacity:.3;cursor:default}
-.zt-note{color:#999;font-size:13px;margin-top:8px}
-.zt-version{color:#777;font-size:11px;margin-top:8px}
-.zt-game{position:absolute;inset:0;z-index:0;isolation:isolate}
-.zt-panel.zt-wait{position:absolute;inset:0;max-width:none;max-height:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
-.zt-spin{width:48px;height:48px;border:4px solid #444;border-top-color:#ddd;border-radius:50%}
-[hidden]{display:none !important}
-`;
+export const TEST_ONLY_TILES = { rowMenu39: false, alwaysWide: false, fieldsUnder352: false };
+const DIALOG_MARGIN = 16;
 export async function mountRelease(container, deps) {
     const c = deps.consts;
     const hdDoc = deps.hdJson ?? (await fetchFirst(HD_URLS).catch(() => undefined));
@@ -97,6 +87,8 @@ export async function mountRelease(container, deps) {
     const fovRange = hdC ? { min: hdC.FOV.MIN, max: hdC.FOV.MAX } : undefined;
     const webgl2 = deps.webgl2 ?? hasWebgl2(() => document.createElement("canvas"));
     let settings = loadSettings(deps.storage, c, fovRange);
+    if (deps.addressChoices !== undefined)
+        settings = withAddressChoices(settings, deps.addressChoices);
     const input = new InputState(settings.input.keys, settings.input.pad, c.pad.stickDeadZone);
     const menu = new MenuModel(false);
     let menuOpen = true;
@@ -105,7 +97,7 @@ export async function mountRelease(container, deps) {
     let note = "";
     const touchVis = new TouchVisibility(settings.input.touch);
     const style = document.createElement("style");
-    style.textContent = STYLE;
+    style.textContent = tileCss(c.style);
     document.head.appendChild(style);
     container.classList.add("zt-root");
     const gameDiv = document.createElement("div");
@@ -169,7 +161,7 @@ export async function mountRelease(container, deps) {
         }
     };
     const noticeDiv = document.createElement("div");
-    noticeDiv.style.cssText = "position:absolute;left:0;right:0;top:0;padding:4px 12px;background:rgba(0,0,0,.7);font:14px sans-serif;z-index:3;text-align:center";
+    noticeDiv.style.cssText = "position:absolute;left:0;right:0;top:0;padding:4px 12px;background:rgba(0,0,0,.7);font-size:15px;z-index:3;text-align:center";
     noticeDiv.hidden = true;
     container.appendChild(noticeDiv);
     let noticeTimer = null;
@@ -502,14 +494,45 @@ export async function mountRelease(container, deps) {
         }
     }
     let loadingPasswords = false;
-    let aboutAsk = null;
+    let ask = null;
+    menu.cols = { root: c.style.rootCols, wide: c.style.colsWide, narrow: c.style.colsNarrow };
+    const wideNow = () => TEST_ONLY_TILES.alwaysWide || isWide(window.innerWidth, window.innerHeight, c.style.narrowW);
+    menu.wide = wideNow();
+    menu.kindOf = (page, index) => { const r = items(page)[index]; return r?.num ? "number" : r?.cells ? "cells" : "plain"; };
+    window.addEventListener("resize", () => {
+        const w = wideNow();
+        if (w !== menu.wide) {
+            menu.wide = w;
+            if (menuOpen)
+                render();
+        }
+    });
+    let quitRefused = false;
+    menu.quitRow = quitRowShown(deps.search ?? "");
+    function quitNow() {
+        const win = deps.quitWindow ?? window;
+        leaveGameView();
+        game.pause();
+        win.close();
+        setTimeout(() => {
+            if (!win.closed) {
+                quitRefused = true;
+                if (menuOpen)
+                    render();
+            }
+        }, c.quit.waitMs);
+    }
+    function rootItems() {
+        const q = menu.quitIndex;
+        return menu.rootLabels().map((label, i) => ({ label, value: i === q && quitRefused ? c.quit.refused : "" }));
+    }
     const states = stateStorage(c);
     let slots = [];
     const slotAction = slotNumbers(c).map(() => "load");
     async function readSlots() {
         slots = await Promise.all(slotNumbers(c).map((n) => states.get(n).catch(() => undefined)));
     }
-    const keyName = (code) => (code === null ? "(unbound)" : code);
+    const keyName = (code) => (code === null ? "(unbound)" : keyNameOf(code, c.howto.keyNames));
     const padName = (b) => (b === null ? "(unbound)" : `button ${b}`);
     const isInputPage = (p) => p === "input" || p === "keyboard" || p === "gamepad" || p === "touch";
     const bindHalf = () => (menu.page === "gamepad" ? "pad" : "key");
@@ -536,7 +559,7 @@ export async function mountRelease(container, deps) {
             act: (delta, chosen) => { const next = stepChoice(values, now, step(delta, chosen)); set(next); touchKey = ""; touch.draw(); },
         });
         const setInput = (m) => { change(() => { settings = { ...settings, input: { ...settings.input, ...m } }; }); };
-        const codes = (a) => (settings.input.modern.keys[a].length === 0 ? "(unbound)" : settings.input.modern.keys[a].join(", "));
+        const codes = (a) => (settings.input.modern.keys[a].length === 0 ? "(unbound)" : settings.input.modern.keys[a].map((k) => keyNameOf(k, c.howto.keyNames)).join(", "));
         const mm = settings.input.modern.mouse;
         const layout = pageRowLayout(page, {
             scheme: modernOn() ? "modern" : "original", actions: ACTIONS, hotkeys: HOTKEYS, modernActions: MODERN_ACTIONS,
@@ -812,7 +835,7 @@ export async function mountRelease(container, deps) {
             case "password": {
                 const slots = savedSlots();
                 return [
-                    ...(pwTop() ? [{ label: "Save password", value: "the running game's password, in its level's slot" }] : []),
+                    ...(pwTop() ? [{ label: "Save password", value: "the password the pause screen shows, in its level's slot" }] : []),
                     ...(passwords ?? []).map((r, i) => {
                         const saved = `Saved ${slots[i] || "-"}`, def = `Default ${r.code}`;
                         const sv = (pwCell[i] ?? "default") === "saved";
@@ -837,12 +860,7 @@ export async function mountRelease(container, deps) {
             case "cheats":
                 return CHEAT_ROWS.map((r) => ({ label: r.label, value: cheatValue(settings, r.key) }));
             case "about":
-                return ABOUT_ROWS.map((r, i) => {
-                    if (aboutAsk === null || aboutAsk.row !== i)
-                        return { label: r.label, value: "" };
-                    const no = aboutAsk.q.choice === "no";
-                    return { label: `${r.label}: ${r.deletes}?`, value: no ? "[No]  Yes" : "No  [Yes]", cells: [{ id: "no", text: no ? "[No]" : "No" }, { id: "yes", text: no ? "Yes" : "[Yes]" }] };
-                });
+                return ABOUT_ROWS.map((r) => ({ label: r.label, value: "" }));
             default:
                 return [];
         }
@@ -869,7 +887,9 @@ export async function mountRelease(container, deps) {
         waitShown = { spin, line: ws.line };
     }
     let wiz = null;
-    function openWizard() {
+    let wizAuto = false;
+    function openWizard(auto = false) {
+        wizAuto = auto;
         wiz = { model: new SetupWizard(settings, webgl2) };
         note = "";
         render();
@@ -889,34 +909,81 @@ export async function mountRelease(container, deps) {
                 wiz = null;
                 change(() => { settings = closeWizard(settings, model.initial, model.initialHd); });
                 syncModern();
+                afterWizard();
                 return;
             case "finish":
                 wiz = null;
                 change(() => { settings = finishWizard(model.apply(settings), model.values); });
                 syncModern();
+                afterWizard();
                 return;
         }
         render();
     }
-    function renderWizard(model) {
-        panel.className = "zt-panel";
+    const icon = (name) => {
+        const i = document.createElement("span");
+        i.className = "zt-ico";
+        i.dataset.icon = name;
+        return i;
+    };
+    function panelGrid(cls, columns) {
+        panel.className = `zt-panel${menu.wide ? "" : " zt-narrow"}${cls}`;
+        panel.style.gridTemplateColumns = columns;
+    }
+    function header(title) {
         const h = document.createElement("h1");
         h.textContent = c.title;
+        h.style.fontFamily = familyCss(c.style.fonts.title);
         panel.appendChild(h);
+        if (title === null)
+            return;
         const t = document.createElement("div");
-        t.textContent = `Setup ${model.stepNumber} / ${model.steps().length}: ${model.title}`;
-        t.style.fontWeight = "bold";
+        t.className = "zt-title";
+        t.textContent = title;
+        t.style.fontFamily = familyCss(c.style.fonts.title);
         panel.appendChild(t);
-        model.choices().forEach((ch, i) => {
+    }
+    function tileTexts(d, label) {
+        const l = document.createElement("span");
+        l.className = "zt-label";
+        l.textContent = label;
+        const v = document.createElement("span");
+        v.className = "zt-value";
+        d.append(l, v);
+        d.style.minHeight = `${c.style.minTouch}px`;
+        d.style.fontFamily = familyCss(c.style.fonts.text);
+        return { l, v };
+    }
+    function markEl(text, dim, part, act) {
+        const m = document.createElement("span");
+        m.textContent = text;
+        m.className = `zt-mark${dim ? " dim" : ""}`;
+        m.dataset.part = part;
+        m.style.minWidth = `${c.style.minTouch}px`;
+        m.addEventListener("click", (ev) => { ev.stopPropagation(); act(); });
+        return m;
+    }
+    function openHowToOnce() {
+        menu.openHowTo();
+        change(() => { settings = { ...settings, setup: { ...settings.setup, howto: true } }; });
+    }
+    function afterWizard() {
+        const auto = wizAuto;
+        wizAuto = false;
+        if (auto && howToAtStart(settings.setup, deps.search ?? "", true))
+            openHowToOnce();
+    }
+    function renderWizard(model) {
+        const choices = model.choices();
+        panelGrid(" zt-sub", menu.wide ? `repeat(${Math.max(1, choices.length)},minmax(0,1fr))` : "minmax(0,1fr)");
+        header(`Setup ${model.stepNumber} / ${model.steps().length}: ${model.title}`);
+        choices.forEach((ch, i) => {
             const d = document.createElement("div");
-            d.className = `zt-row${i === model.cursor ? " sel" : ""}`;
+            d.className = `zt-row zt-wide zt-action${i === model.cursor ? " sel" : ""}`;
             if (ch.dim)
                 d.style.opacity = "0.4";
-            const l = document.createElement("span");
-            l.textContent = ch.label;
-            const v = document.createElement("span");
+            const { v } = tileTexts(d, ch.label);
             v.textContent = ch.text;
-            d.append(l, v);
             armHold(d);
             d.addEventListener("click", () => {
                 if (ch.dim)
@@ -931,23 +998,13 @@ export async function mountRelease(container, deps) {
         if (iv !== null) {
             const d = document.createElement("div");
             d.className = "zt-row";
-            const l = document.createElement("span");
-            l.textContent = VOICE_INTERVAL_LABEL;
-            const v = document.createElement("span");
+            d.style.gridColumnStart = "1";
+            const { v } = tileTexts(d, VOICE_INTERVAL_LABEL);
             const num = { value: iv, min: VOICE_INTERVAL_MIN, max: VOICE_INTERVAL_MAX, step: 1 };
             const cells = numberCells(num);
-            const mark = (text, dim, delta) => {
-                const m = document.createElement("span");
-                m.textContent = text;
-                m.className = `zt-mark${dim ? " dim" : ""}`;
-                m.dataset.part = delta < 0 ? "lower" : "raise";
-                m.addEventListener("click", (ev) => { ev.stopPropagation(); wizardEffect(model.interval(delta)); });
-                return m;
-            };
             const val = document.createElement("span");
             val.textContent = cells.value;
-            v.append(mark(cells.lower, cells.lowerDim, -1), " ", val, " ", mark(cells.raise, cells.raiseDim, 1));
-            d.append(l, v);
+            v.append(markEl(cells.lower, cells.lowerDim, "lower", () => wizardEffect(model.interval(-1))), " ", val, " ", markEl(cells.raise, cells.raiseDim, "raise", () => wizardEffect(model.interval(1))));
             panel.appendChild(d);
         }
         if (model.note) {
@@ -958,7 +1015,7 @@ export async function mountRelease(container, deps) {
         }
         const hint = document.createElement("div");
         hint.className = "zt-note";
-        hint.textContent = iv !== null ? "Up / Down choose, Left / Right the interval, Enter / A / Start next, Esc / B back" : "Up / Down choose, Enter / A / Start next, Esc / B back";
+        hint.textContent = iv !== null ? "Up / Down choose, Left / Right the interval, Enter / A / Start next, Esc / B back" : "Arrows choose, Enter / A / Start next, Esc / B back";
         panel.appendChild(hint);
         panel.appendChild(backControl(() => wizardEffect(model.press("back"))));
         const ver = document.createElement("div");
@@ -982,8 +1039,10 @@ export async function mountRelease(container, deps) {
     const armHold = (el) => { el.addEventListener("pointerdown", () => { pointerHeld = true; }); };
     function backControl(act) {
         const b = document.createElement("div");
-        b.className = "zt-back";
+        b.className = `zt-back${wiz === null && menu.onBack ? " sel" : ""}`;
         b.textContent = "Back";
+        b.appendChild(icon("back"));
+        b.style.minHeight = `${c.style.minTouch}px`;
         armHold(b);
         b.addEventListener("click", () => {
             if (capture || modernCapture)
@@ -999,8 +1058,47 @@ export async function mountRelease(container, deps) {
             pwCell[i - pwTop()] = id === "saved" ? "saved" : "default";
         else if (page === "coop" && (id === "saved" || id === "default"))
             coopCtl?.pickCell(i, id);
-        else if (page === "about" && aboutAsk !== null && aboutAsk.row === i)
-            aboutAsk.q.choice = id === "yes" ? "yes" : "no";
+    }
+    const NAMED_PAGES = ["gameplay", "input", "keyboard", "gamepad", "touch", "video", "sound", "hd_hud", "cheats"];
+    const pageTitle = (page) => [HOWTO_ROW, SETTINGS_ROW, ...SETTINGS_ROWS, ...ROWS, ...INPUT_SUB_PAGES].find((r) => r.page === page)?.label ?? "";
+    function renderHowTo() {
+        const cards = howToCards(c, settings.input.keys, settings.input.pad);
+        panel.style.gridTemplateColumns = menu.wide ? "repeat(2,minmax(0,1fr))" : "minmax(0,1fr)";
+        const layout = howToLayout(menu.wide);
+        const right = layout.filter((x) => x.column > 0);
+        layout.forEach((at) => {
+            const card = cards.find((x) => x.id === at.id);
+            const d = document.createElement("div");
+            d.className = "zt-card";
+            d.dataset.card = card.id;
+            d.dataset.column = String(at.column);
+            d.style.gridColumn = String(at.column + 1);
+            if (menu.wide)
+                d.style.gridRow = at.column === 0 ? `2 / span ${Math.max(1, right.length)}` : String(2 + right.indexOf(at));
+            const h = document.createElement("h2");
+            h.textContent = card.title;
+            d.appendChild(h);
+            for (const ln of card.lines) {
+                const row = document.createElement("div");
+                row.className = "zt-keyline";
+                for (const text of ln.caps) {
+                    const cap = document.createElement("span");
+                    cap.className = "zt-keycap";
+                    cap.textContent = text;
+                    row.appendChild(cap);
+                }
+                const name = document.createElement("span");
+                name.textContent = ln.name;
+                row.appendChild(name);
+                d.appendChild(row);
+            }
+            for (const text of card.text) {
+                const p = document.createElement("p");
+                p.textContent = text;
+                d.appendChild(p);
+            }
+            panel.appendChild(d);
+        });
     }
     function render() {
         if (pointerHeld) {
@@ -1009,61 +1107,78 @@ export async function mountRelease(container, deps) {
         }
         panel.textContent = "";
         waitShown = null;
+        menu.wide = wideNow();
         if (wiz !== null) {
             renderWizard(wiz.model);
             return;
         }
         const ws = menu.page === "coop" && coopCtl ? coopCtl.waitingScreen(performance.now()) : null;
         if (ws !== null) {
+            panel.style.gridTemplateColumns = "";
             renderWaiting(ws);
             return;
         }
-        panel.className = "zt-panel";
-        const h = document.createElement("h1");
-        h.textContent = c.title;
-        panel.appendChild(h);
         const page = menu.page;
-        const rows = page === "root" ? menu.rootLabels().map((label) => ({ label, value: "" })) : items(page);
-        const sel = page === "root" ? menu.cursor : menu.item;
-        if (page !== "root") {
-            const t = document.createElement("div");
-            t.textContent = [SETTINGS_ROW, ...SETTINGS_ROWS, ...ROWS, ...INPUT_SUB_PAGES].find((r) => r.page === page)?.label ?? "";
-            t.style.fontWeight = "bold";
-            panel.appendChild(t);
-        }
+        const root = page === "root";
+        const hub = page === "settings";
+        const rowMenu = TEST_ONLY_TILES.rowMenu39;
+        const cols = rowMenu ? 1 : root ? c.style.rootCols : menu.wide ? c.style.colsWide : c.style.colsNarrow;
+        const heroBeside = root && menu.wide && !rowMenu;
+        panelGrid(root ? "" : " zt-sub", heroBeside ? `${cols}fr repeat(${cols},minmax(0,2fr))` : `repeat(${cols},minmax(0,1fr))`);
+        header(root ? null : pageTitle(page));
+        const rows = root ? rootItems() : items(page);
+        const sel = root ? menu.cursor : menu.item;
+        if (!root)
+            menu.setBreaks(page, rows.map((r, i) => (i > 0 && r.group !== rows[i - 1].group ? i : -1)).filter((i) => i >= 0));
+        const places = menu.places();
+        const rootLabels = root ? menu.rootLabels() : [];
+        if (page === "howto")
+            renderHowTo();
+        const tiles = [];
         rows.forEach((r, i) => {
             if (r.group !== undefined && (i === 0 || rows[i - 1].group !== r.group)) {
                 const gh = document.createElement("div");
-                gh.className = "zt-note";
+                gh.className = "zt-note zt-group";
                 gh.textContent = r.group;
                 panel.appendChild(gh);
             }
+            const pl = places[i];
+            const hero = root && i === 0 && !rowMenu;
+            const named = !root && !hub && !r.num && !r.cells && !r.clear && r.value !== "" && (r.named ?? NAMED_PAGES.includes(page));
+            const isSel = i === sel;
             const d = document.createElement("div");
-            d.className = `zt-row${i === sel ? " sel" : ""}`;
-            const l = document.createElement("span");
-            l.textContent = r.label;
-            const v = document.createElement("span");
+            d.className = ["zt-row", isSel ? "sel" : "", hero ? "zt-sq zt-hero" : root || hub ? "zt-sq" : named ? "zt-valued" : r.num || r.cells ? "" : "zt-action",
+                isSel && r.num && menu.editing ? "zt-editing" : "", isSel && r.cells && menu.inCells ? "zt-incells" : ""].filter((x) => x !== "").join(" ");
+            if (pl && !rowMenu) {
+                d.dataset.col = String(pl.col);
+                d.dataset.line = String(pl.line);
+                if (root) {
+                    d.style.gridColumn = `${pl.col + 1} / span ${pl.colSpan}`;
+                    d.style.gridRow = `${pl.line + 2} / span ${pl.lineSpan}`;
+                }
+                else if (pl.col === 0)
+                    d.style.gridColumnStart = "1";
+            }
+            const { v } = tileTexts(d, r.label);
+            const act = (delta) => {
+                if (capture || modernCapture)
+                    return;
+                setCursor(page, i);
+                adjust(page, i, delta, false);
+            };
             if (r.num) {
                 const cells = numberCells(r.num);
-                const mark = (text, dim, part) => {
-                    const m = document.createElement("span");
-                    m.textContent = text;
-                    m.className = `zt-mark${dim ? " dim" : ""}`;
-                    m.dataset.part = part;
-                    m.addEventListener("click", (ev) => {
-                        ev.stopPropagation();
-                        if (capture || modernCapture)
-                            return;
-                        setCursor(page, i);
-                        const nv = numberClick(r.num, part);
-                        if (nv === null) {
-                            render();
-                            return;
-                        }
-                        adjust(page, i, part === "raise" ? 1 : -1, false);
-                    });
-                    return m;
-                };
+                const mark = (text, dim, part) => markEl(text, dim, part, () => {
+                    if (capture || modernCapture)
+                        return;
+                    setCursor(page, i);
+                    const nv = numberClick(r.num, part);
+                    if (nv === null) {
+                        render();
+                        return;
+                    }
+                    adjust(page, i, part === "raise" ? 1 : -1, false);
+                });
                 const val = document.createElement("span");
                 val.textContent = cells.value;
                 v.append(mark(cells.lower, cells.lowerDim, "lower"), " ", val, " ", mark(cells.raise, cells.raiseDim, "raise"));
@@ -1080,7 +1195,8 @@ export async function mountRelease(container, deps) {
                             return;
                         setCursor(page, i);
                         pickCell(page, i, cell.id);
-                        apply(menu.press("choose"));
+                        menu.leaveMode();
+                        adjust(page, i, 1, true);
                         render();
                     });
                     if (k > 0)
@@ -1089,8 +1205,24 @@ export async function mountRelease(container, deps) {
                 });
             }
             else
-                v.textContent = r.value;
-            d.append(l, v);
+                v.textContent = named ? CAP(r.value) : r.value;
+            if (named) {
+                d.append(markEl("‹", false, "lower", () => act(-1)), markEl("›", false, "raise", () => act(1)));
+            }
+            if (hub) {
+                const line = document.createElement("span");
+                line.className = "zt-line";
+                line.textContent = c.style.hubLines[r.label] ?? "";
+                d.appendChild(line);
+            }
+            if (hero)
+                d.appendChild(icon("reticle"));
+            else if (root && !rowMenu)
+                d.appendChild(icon(iconOf("root", rootLabels[i] ?? r.label)));
+            else if (hub)
+                d.appendChild(icon(iconOf("hub", r.label)));
+            else if ((named || r.num) && menu.wide && !rowMenu)
+                d.appendChild(icon(iconOf("value", r.label)));
             armHold(d);
             d.addEventListener("click", () => {
                 if (capture || modernCapture)
@@ -1113,6 +1245,7 @@ export async function mountRelease(container, deps) {
                 r.clear();
             });
             panel.appendChild(d);
+            tiles.push(d);
         });
         if (page === "password") {
             const p = document.createElement("div");
@@ -1160,6 +1293,9 @@ export async function mountRelease(container, deps) {
                         render();
                     }
                 });
+                const host = fieldTile(tiles[rows.length - 1], true);
+                for (const el of [input, play, saveBtn])
+                    el.addEventListener("click", (ev) => ev.stopPropagation());
                 play.addEventListener("click", () => {
                     if (judge())
                         startFromPassword(freeEntry ?? "");
@@ -1171,20 +1307,19 @@ export async function mountRelease(container, deps) {
                         render();
                     }
                 });
-                panel.append(input, play, saveBtn, verdict);
+                host.append(input, play, saveBtn, verdict);
                 judge();
                 setTimeout(() => input.focus(), 0);
             }
         }
         if (page === "coop" && coopCtl)
-            coopCtl.renderExtra(panel);
+            coopCtl.renderExtra(panel, tiles);
         if (page === "about") {
             const p = document.createElement("div");
             p.className = "zt-note";
             p.textContent = `${c.title} - assets of extractor ${deps.version}, ROM md5 ${deps.md5}`;
             panel.appendChild(p);
         }
-        panel.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
         if (note) {
             const p = document.createElement("div");
             p.className = "zt-note";
@@ -1193,25 +1328,114 @@ export async function mountRelease(container, deps) {
         }
         const hint = document.createElement("div");
         hint.className = "zt-note";
-        hint.textContent = "Up / Down move, Enter / A / Start choose, Left / Right change, Esc / B back";
+        hint.textContent = page === "howto" ? "Up / Down scroll, Esc / B back" : "Arrows move, Enter / A / Start choose or edit (Left / Right change, A or B end), Esc / B back";
         panel.appendChild(hint);
         if (page !== "root" || menu.gameRunning)
             panel.appendChild(backControl(() => menuPress("back")));
+        panel.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
         const ver = document.createElement("div");
-        ver.className = "zt-version";
+        ver.className = root && !menu.gameRunning ? "zt-version zt-head" : "zt-version";
         ver.textContent = `version ${c.appVersion}`;
         panel.appendChild(ver);
+        renderQuestion(ask === null ? undefined : tiles[ask.from === "quit" ? menu.quitIndex : ask.from.row]);
+    }
+    function fieldTile(tile, only) {
+        if (!tile || TEST_ONLY_TILES.fieldsUnder352)
+            return panel;
+        tile.className += only ? " zt-field zt-fieldonly" : " zt-field";
+        return tile;
+    }
+    let dialogEl = null;
+    function renderQuestion(askTile) {
+        if (dialogEl !== null) {
+            dialogEl.remove();
+            dialogEl = null;
+        }
+        if (ask === null)
+            return;
+        const q = ask.q;
+        const dlg = document.createElement("div");
+        dlg.className = "zt-dialog";
+        dlg.style.maxWidth = `${c.style.dialogW}px`;
+        dlg.style.width = `${Math.max(0, Math.min(c.style.dialogW, (window.innerWidth || c.style.dialogW + 2 * DIALOG_MARGIN) - 2 * DIALOG_MARGIN))}px`;
+        const t = document.createElement("div");
+        t.className = "zt-dialog-q";
+        t.textContent = q.title;
+        t.style.fontFamily = familyCss(c.style.fonts.title);
+        dlg.appendChild(t);
+        if (q.line !== "") {
+            const ln = document.createElement("div");
+            ln.className = "zt-dialog-line";
+            ln.textContent = q.line;
+            ln.style.fontFamily = familyCss(c.style.fonts.text);
+            dlg.appendChild(ln);
+        }
+        ANSWERS.forEach((a, k) => {
+            const b = document.createElement("div");
+            b.className = `zt-answer${q.choice === a.id ? " sel" : ""}`;
+            b.dataset.part = a.id;
+            b.textContent = a.text;
+            b.style.gridColumn = String(k + 1);
+            b.style.minHeight = `${c.style.minTouch}px`;
+            b.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                if (ask !== null) {
+                    ask.q.choice = a.id;
+                    answered(a.id);
+                }
+            });
+            dlg.appendChild(b);
+        });
+        if (TEST_ONLY_QUESTION.onTile352 && askTile) {
+            askTile.appendChild(dlg);
+            dialogEl = dlg;
+            return;
+        }
+        const back = document.createElement("div");
+        back.className = "zt-dialog-back";
+        back.style.background = c.style.colours.overlay;
+        back.addEventListener("click", (ev) => ev.stopPropagation());
+        back.appendChild(dlg);
+        menuDiv.appendChild(back);
+        dialogEl = back;
+    }
+    function answered(a) {
+        if (ask === null)
+            return;
+        if (a === null) {
+            render();
+            return;
+        }
+        const from = ask.from;
+        ask = null;
+        if (a === "no") {
+            render();
+            return;
+        }
+        if (from === "quit") {
+            quitNow();
+            render();
+            return;
+        }
+        const row = ABOUT_ROWS[from.row];
+        leaveGameView();
+        if (row?.id === "reset")
+            void deps.onResetSettings?.();
+        else if (row?.id === "clear")
+            void deps.onClearAssets?.();
+        else if (row?.id === "forget")
+            void deps.onForget();
+        render();
     }
     function setCursor(page, index) {
-        const n = page === "root" ? menu.rootLabels().length : items(page).length;
-        const cur = page === "root" ? menu.cursor : menu.item;
-        let steps = (index - cur + n) % n;
-        while (steps-- > 0)
-            menu.press("down");
+        if (page !== menu.page)
+            return;
+        menu.moveTo(index);
     }
     function setMenuOpen(open) {
         menuOpen = open;
         menuDiv.hidden = !open;
+        ask = null;
         gameDiv.hidden = !game.running;
         syncTouch();
         modernIn?.releaseAll();
@@ -1420,36 +1644,14 @@ export async function mountRelease(container, deps) {
             const row = ABOUT_ROWS[index];
             if (!row)
                 return;
-            if (aboutAsk !== null && aboutAsk.row === index) {
-                const answer = aboutAsk.q.press(chosen ? "choose" : delta < 0 ? "left" : "right");
-                if (answer === null) {
-                    render();
-                    return;
-                }
-                aboutAsk = null;
-                if (answer === "no") {
-                    render();
-                    return;
-                }
-                leaveGameView();
-                if (row.id === "reset")
-                    void deps.onResetSettings?.();
-                else if (row.id === "clear")
-                    void deps.onClearAssets?.();
-                else
-                    void deps.onForget();
-                render();
-                return;
-            }
             if (!chosen)
                 return;
             if (row.id === "reextract") {
-                aboutAsk = null;
                 leaveGameView();
                 deps.onReextract();
                 return;
             }
-            aboutAsk = { row: index, q: new StorageQuestion(row.id) };
+            ask = { q: storageQuestion(row.id), from: { row: index } };
             render();
         }
     }
@@ -1523,11 +1725,15 @@ export async function mountRelease(container, deps) {
         const now = game.passwordNow();
         if (!now)
             return;
+        if (now.code === null) {
+            showNotice(c.pw.none);
+            return;
+        }
         if (passwords === null || codec === null)
             await loadPasswordList();
         const t = check(now.code);
         if (!t) {
-            showNotice("The running game's password was refused by the game's check: nothing stored.");
+            showNotice("The pause screen's password was refused by the game's check: nothing stored.");
             return;
         }
         if (storePassword(now.code, t))
@@ -1556,12 +1762,16 @@ export async function mountRelease(container, deps) {
             case "resume":
                 setMenuOpen(false);
                 return;
+            case "quit": {
+                ask = { q: new Question(QUIT_QUESTION), from: "quit" };
+                quitRefused = false;
+                render();
+                return;
+            }
             case "save_password":
                 void savePasswordNow().then(render);
                 return;
             case "enter":
-                if (e.page === "about")
-                    aboutAsk = null;
                 menu.setItemCount(e.page, items(e.page).length);
                 render();
                 if (e.page === "states")
@@ -1595,6 +1805,8 @@ export async function mountRelease(container, deps) {
         if (menu.page !== "password" || !passwords)
             return false;
         const i = menu.item - pwTop();
+        if (!menu.inCells)
+            return false;
         if (i < 0 || i >= passwords.length || (pwCell[i] ?? "default") !== "saved" || (savedSlots()[i] ?? "") === "")
             return false;
         const next = clearSlot(savedSlots(), i);
@@ -1604,19 +1816,21 @@ export async function mountRelease(container, deps) {
     function menuAction(a) {
         const k = menuKeyOf(a);
         if (k && wiz !== null) {
-            wizardEffect(wiz.model.press(k));
+            const wk = menu.wide && wiz.model.intervalRow === null ? (k === "left" ? "up" : k === "right" ? "down" : k) : k;
+            wizardEffect(wiz.model.press(wk));
             return;
         }
         if (k)
             menuPress(k);
     }
     function menuPress(k) {
-        if (aboutAsk !== null && (k === "back" || k === "up" || k === "down")) {
-            aboutAsk = null;
-            if (k === "back") {
-                render();
-                return;
-            }
+        if (ask !== null) {
+            answered(ask.q.press(k));
+            return;
+        }
+        if (menu.page === "howto" && (k === "down" || (k === "up" && panel.scrollTop > 0))) {
+            panel.scrollTop = Math.max(0, panel.scrollTop + (k === "down" ? 1 : -1) * Math.max(c.style.minTouch, panel.clientHeight >> 1));
+            return;
         }
         apply(menu.press(k));
     }
@@ -1905,10 +2119,6 @@ export async function mountRelease(container, deps) {
     let deviceShown = "";
     function readGamepad() {
         const gp = pads.read();
-        if (!pads.focused) {
-            prevPad = [];
-            prevPadInputs = new Set();
-        }
         if (menuOpen && menu.page === "gamepad" && !pointerHeld) {
             const t = deviceText();
             if (t !== deviceShown) {
@@ -1918,7 +2128,7 @@ export async function mountRelease(container, deps) {
         }
         if (!gp) {
             modernIn?.setPad(null);
-            if (padSlot >= 0) {
+            if (pads.focused && padSlot >= 0) {
                 padSlot = -1;
                 prevPad = [];
                 prevPadInputs = new Set();
@@ -2040,7 +2250,9 @@ export async function mountRelease(container, deps) {
     menu.open(false);
     setMenuOpen(true);
     if (!settings.setup.done)
-        openWizard();
+        openWizard(true);
+    else if (howToAtStart(settings.setup, deps.search ?? ""))
+        openHowToOnce();
     render();
     return () => { leaveGameView(); unguard(); motion?.uninstall(); };
 }

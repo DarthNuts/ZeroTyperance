@@ -36,8 +36,7 @@ import { PasswordCore } from "../../password/core.js";
 import { makeDecoder, passwordCodecFrom } from "../../password/codec.js";
 import { getHost } from "./host.js";
 import { quickViewOf } from "./quick_view.js";
-import { canSave, loadCore, loadSound, saveCore } from "./state.js";
-import { passwordOfRunningState } from "./password_now.js";
+import { canSave, loadCore, loadSound, passwordNowOf, saveCore } from "./state.js";
 import { setCheatRules } from "../../tick/cheats.js";
 import { modernPadByte, setModern } from "../../modern/api.js";
 import { coopStartCore } from "./coop_start.js";
@@ -1112,11 +1111,9 @@ export function startCore(makeDebug) {
                         playSounds(evs, "co-op step");
                 },
                 passwordNow() {
-                    if (phase !== "newgame" || (debug?.busy ?? false) || !canSave(newGame))
+                    if (phase !== "newgame" || (debug?.busy ?? false))
                         return null;
-                    const run = newGame.run;
-                    const code = passwordOfRunningState(run.state, run.deps.env.passwordCodec);
-                    return code === null ? null : { code, episode: newGame.episode, floor: newGame.floor };
+                    return passwordNowOf(newGame);
                 },
                 skipToTitle() {
                     if (!titleCore)

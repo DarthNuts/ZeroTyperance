@@ -1,3 +1,4 @@
+import { TEST_ONLY_PW, passwordToSave } from "./password_now.js";
 import { Externals, freezeGraph, readGraph, thawGraph, writeGraph } from "../../release/savestate.js";
 import { STATE_CLASSES } from "./state_classes.js";
 const REBUILT = new Set(["driver", "classAt"]);
@@ -14,6 +15,14 @@ export function externalsOf(k) {
 }
 export function canSave(session) {
     return session !== null && session.stage === "play" && session.tas === null && session.run !== null;
+}
+export function inLevelForPassword(session, pauseOutside = false) {
+    return session !== null && (session.stage === "play" || (session.stage === "pause" && !pauseOutside)) && session.tas === null && session.run !== null;
+}
+export function passwordNowOf(session) {
+    if (!inLevelForPassword(session, TEST_ONLY_PW.pauseOutside39))
+        return null;
+    return { code: passwordToSave(session.run.state, session.floorEntries, session.carriedEntry), episode: session.episode, floor: session.floor };
 }
 export function saveCore(state, k) {
     return JSON.stringify(writeGraph(state, externalsOf(k)));

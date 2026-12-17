@@ -57,6 +57,16 @@ export function appConstantsFrom(doc) {
             throw new Error(`app_release.json: ${id} is not a list of bindings`);
         return Object.freeze([...v]);
     };
+    const texts = (id, keys) => {
+        const v = byId.get(id);
+        if (v === null || typeof v !== "object" || Array.isArray(v))
+            throw new Error(`app_release.json: ${id} is not an object of texts`);
+        const o = v;
+        for (const k of keys ?? Object.keys(o))
+            if (typeof o[k] !== "string" || o[k] === "")
+                throw new Error(`app_release.json: ${id}.${k} is not a text`);
+        return Object.freeze({ ...o });
+    };
     return Object.freeze({
         title: name("APP.TITLE"),
         notice: name("APP.NOTICE"),
@@ -78,7 +88,22 @@ export function appConstantsFrom(doc) {
             menu: name("APP.KEYS.MENU"), fullscreen: name("APP.KEYS.FULLSCREEN"), mute: name("APP.KEYS.MUTE"),
             stateSave: name("APP.KEYS.STATE_SAVE"), stateLoad: name("APP.KEYS.STATE_LOAD"), savePassword: name("APP.KEYS.SAVE_PASSWORD"), renderer: name("APP.KEYS.RENDERER"), layout: name("APP.KEYS.LAYOUT"), moment: name("APP.KEYS.MOMENT"), motionLog: name("APP.KEYS.MOTIONLOG"),
         }),
-        pw: Object.freeze({ slots: int("APP.PW.SLOTS"), noticeMs: int("APP.PW.NOTICE_MS") }),
+        quit: Object.freeze({ waitMs: int("APP.QUIT.WAIT_MS"), refused: name("APP.QUIT.REFUSED") }),
+        style: Object.freeze({
+            colours: texts("APP.STYLE.COLOURS", ["overlay", "tile", "line", "selected", "accent", "text", "secondary", "icon"]),
+            fonts: texts("APP.STYLE.FONTS", ["title", "text"]),
+            maxW: int("APP.STYLE.MAX_W"), narrowW: int("APP.STYLE.NARROW_W"), heroH: int("APP.STYLE.HERO_H"), rootCols: int("APP.STYLE.ROOT_COLS"),
+            colsWide: int("APP.STYLE.COLS_WIDE"), colsNarrow: int("APP.STYLE.COLS_NARROW"), minTouch: int("APP.STYLE.MIN_TOUCH"), radius: int("APP.STYLE.RADIUS"),
+            titleSlant: int("APP.STYLE.TITLE_SLANT"), hubLines: texts("APP.STYLE.HUB_LINES"),
+            dialogW: int("APP.STYLE.DIALOG_W"), headerGap: int("APP.STYLE.HEADER_GAP"),
+        }),
+        howto: Object.freeze({
+            keysTitle: name("APP.HOWTO.KEYS_TITLE"), actionNames: texts("APP.HOWTO.ACTION_NAMES"), unbound: name("APP.HOWTO.UNBOUND"), padTitle: name("APP.HOWTO.PAD_TITLE"),
+            padButtons: list("APP.HOWTO.PAD_BUTTONS"), padMenu: name("APP.HOWTO.PAD_MENU"), deckTitle: name("APP.HOWTO.DECK_TITLE"), deck: name("APP.HOWTO.DECK"),
+            featuresTitle: name("APP.HOWTO.FEATURES_TITLE"), features: list("APP.HOWTO.FEATURES"),
+            keyNames: texts("APP.HOWTO.KEY_NAMES"), arrows: name("APP.HOWTO.ARROWS"), dpad: name("APP.HOWTO.DPAD"),
+        }),
+        pw: Object.freeze({ slots: int("APP.PW.SLOTS"), noticeMs: int("APP.PW.NOTICE_MS"), none: name("APP.PW.NONE") }),
         mouse: Object.freeze({
             sensMin: int("APP.MOUSE.SENS_MIN"), sensMax: int("APP.MOUSE.SENS_MAX"), sensDefault: int("APP.MOUSE.SENS_DEFAULT"),
             drain: int("APP.MOUSE.DRAIN"), capBlanks: int("APP.MOUSE.CAP_BLANKS"),

@@ -268,6 +268,10 @@
    "value": 2000
   },
   {
+   "id": "APP.PW.NONE",
+   "value": "No password to save yet - the pause screen shows none."
+  },
+  {
    "id": "APP.MOUSE.SENS_MIN",
    "value": 1
   },
@@ -550,8 +554,225 @@
    "value": 6000
   },
   {
+   "id": "APP.QUIT.WAIT_MS",
+   "value": 500
+  },
+  {
+   "id": "APP.QUIT.REFUSED",
+   "value": "The browser keeps this window open: close it to quit."
+  },
+  {
+   "id": "APP.STYLE.COLOURS",
+   "value": {
+    "overlay": "rgba(4,8,40,0.78)",
+    "tile": "#0b1450",
+    "line": "#2c3f9e",
+    "selected": "#13207a",
+    "accent": "#f4e86c",
+    "text": "#ffffff",
+    "secondary": "#9aa9e6",
+    "icon": "#c7d2ff"
+   }
+  },
+  {
+   "id": "APP.STYLE.FONTS",
+   "value": {
+    "title": "Anton",
+    "text": "Barlow Condensed"
+   }
+  },
+  {
+   "id": "APP.STYLE.MAX_W",
+   "value": 1100
+  },
+  {
+   "id": "APP.STYLE.NARROW_W",
+   "value": 640
+  },
+  {
+   "id": "APP.STYLE.HERO_H",
+   "value": 150
+  },
+  {
+   "id": "APP.STYLE.ROOT_COLS",
+   "value": 3
+  },
+  {
+   "id": "APP.STYLE.COLS_WIDE",
+   "value": 3
+  },
+  {
+   "id": "APP.STYLE.COLS_NARROW",
+   "value": 2
+  },
+  {
+   "id": "APP.STYLE.MIN_TOUCH",
+   "value": 44
+  },
+  {
+   "id": "APP.STYLE.RADIUS",
+   "value": 4
+  },
+  {
+   "id": "APP.STYLE.TITLE_SLANT",
+   "value": 8
+  },
+  {
+   "id": "APP.STYLE.HUB_LINES",
+   "value": {
+    "Gameplay": "Speed, intro, setup again",
+    "Input": "Keys, game pad, Modern",
+    "Video": "Renderer, resolution, view",
+    "Sound": "Volume, voice",
+    "HD Mode HUD": "Corners or bar, sizes"
+   }
+  },
+  {
+   "id": "APP.HOWTO.KEYS_TITLE",
+   "value": "Keys"
+  },
+  {
+   "id": "APP.HOWTO.ACTION_NAMES",
+   "value": {
+    "renderer": "Renderer: Original / Custom (HD)",
+    "hud_layout": "HUD: corners / bar",
+    "fullscreen": "Full screen",
+    "mute": "Mute",
+    "state_save": "Save state",
+    "state_load": "Load state",
+    "save_password": "Save password",
+    "menu": "Menu",
+    "a": "Button A",
+    "b": "Button B",
+    "c": "Button C",
+    "start": "Start",
+    "directions": "Move"
+   }
+  },
+  {
+   "id": "APP.HOWTO.UNBOUND",
+   "value": "not bound"
+  },
+  {
+   "id": "APP.HOWTO.PAD_TITLE",
+   "value": "Game pad"
+  },
+  {
+   "id": "APP.HOWTO.PAD_BUTTONS",
+   "value": [
+    "A",
+    "B",
+    "X",
+    "Y",
+    "LB",
+    "RB",
+    "LT",
+    "RT",
+    "View",
+    "Menu",
+    "Left stick",
+    "Right stick",
+    "D-pad up",
+    "D-pad down",
+    "D-pad left",
+    "D-pad right"
+   ]
+  },
+  {
+   "id": "APP.HOWTO.PAD_MENU",
+   "value": "In this menu the pad's A chooses and its B goes back."
+  },
+  {
+   "id": "APP.HOWTO.DECK_TITLE",
+   "value": "Steam Deck, Desktop mode"
+  },
+  {
+   "id": "APP.HOWTO.DECK",
+   "value": "Hold the right menu button (three lines) until Steam shows \"Action Set Activated: Gamepad\". The pad then drives the game instead of the mouse."
+  },
+  {
+   "id": "APP.HOWTO.FEATURES_TITLE",
+   "value": "Features"
+  },
+  {
+   "id": "APP.HOWTO.FEATURES",
+   "value": [
+    "Custom renderer: the same world at your screen's resolution - Settings > Video, or its key.",
+    "HD view's HUD in the corners or as the console's bar - Settings > HD Mode HUD, or its key.",
+    "Modern controls: mouse turning and separate keys - Settings > Input.",
+    "Co-op: the whole game with a friend online - Co-op.",
+    "Passwords: start any level from its code; the codes you reach are kept - Password, Save password.",
+    "Save states: save at any moment and load it back - States, or their keys.",
+    "Cheat switches: the game's own cheat codes, on or off at any time - Cheats.",
+    "Moment file: one key saves the place, the settings and the pictures of a moment for a report - its key."
+   ]
+  },
+  {
+   "id": "APP.HOWTO.KEY_NAMES",
+   "value": {
+    "Escape": "Esc",
+    "ArrowUp": "Up",
+    "ArrowDown": "Down",
+    "ArrowLeft": "Left",
+    "ArrowRight": "Right",
+    "Space": "Space",
+    "Enter": "Enter",
+    "NumpadEnter": "Num Enter",
+    "Backspace": "Backspace",
+    "Tab": "Tab",
+    "ShiftLeft": "Left Shift",
+    "ShiftRight": "Right Shift",
+    "ControlLeft": "Left Ctrl",
+    "ControlRight": "Right Ctrl",
+    "AltLeft": "Left Alt",
+    "AltRight": "Right Alt",
+    "MetaLeft": "Left Meta",
+    "MetaRight": "Right Meta",
+    "CapsLock": "Caps Lock",
+    "ContextMenu": "Menu key",
+    "Insert": "Ins",
+    "Delete": "Del",
+    "Home": "Home",
+    "End": "End",
+    "PageUp": "Page Up",
+    "PageDown": "Page Down",
+    "Minus": "-",
+    "Equal": "=",
+    "BracketLeft": "[",
+    "BracketRight": "]",
+    "Semicolon": ";",
+    "Quote": "'",
+    "Backquote": "`",
+    "Backslash": "\\",
+    "Comma": ",",
+    "Period": ".",
+    "Slash": "/",
+    "NumpadAdd": "Num +",
+    "NumpadSubtract": "Num -",
+    "NumpadMultiply": "Num *",
+    "NumpadDivide": "Num /",
+    "NumpadDecimal": "Num ."
+   }
+  },
+  {
+   "id": "APP.HOWTO.ARROWS",
+   "value": "Arrows"
+  },
+  {
+   "id": "APP.HOWTO.DPAD",
+   "value": "D-pad"
+  },
+  {
+   "id": "APP.STYLE.DIALOG_W",
+   "value": 520
+  },
+  {
+   "id": "APP.STYLE.HEADER_GAP",
+   "value": 6
+  },
+  {
    "id": "APP.VERSION",
-   "value": "0.3.8"
+   "value": "0.3.9"
   }
  ]
 }

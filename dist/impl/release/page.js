@@ -14,6 +14,7 @@ import { fetchDataPack } from "./bundles_page.js";
 import { DATA_PACK_FILE } from "./site_names.js";
 import { closePagePack, openPagePack } from "./page_pack.js";
 import { mountSlideshow } from "./slides.js";
+import { addressAtStart } from "./address_settings.js";
 import { ExtractDetails, isDetailEvent, mountDetails, pageDetailsEnv, pageReportInfo } from "./extract_details.js";
 const WORKER_FILE = "dist/impl/release/worker.js";
 const AUDIO_WORKER_FILE = "dist/impl/release/audio_worker.js";
@@ -78,6 +79,8 @@ async function main() {
     $("heading").textContent = consts.title;
     $("notice").textContent = consts.notice;
     $("version").textContent = `version ${consts.appVersion}`;
+    const startStorage = settingsStorage();
+    let unstored = addressAtStart(location.search, startStorage, consts).unstored;
     let store;
     try {
         store = new IdbAssetStore(consts.assetsDb);
@@ -176,7 +179,10 @@ async function main() {
             onResetSettings: resetSettings,
             onClearAssets: clearAssets,
             guard,
+            ...(unstored !== undefined ? { addressChoices: unstored } : {}),
+            search: location.search,
         });
+        unstored = undefined;
     }
     const detailsHome = () => { const box = $("details"); box.textContent = ""; $("slides").before(box); return box; };
     let reportMd5;

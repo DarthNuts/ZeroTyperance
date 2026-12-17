@@ -868,7 +868,18 @@ export function createCoopPage(deps) {
                 keepServer(t);
             }
         },
-        renderExtra(panel) {
+        renderExtra(panel, tiles = []) {
+            const into = (index, only, ...els) => {
+                const tile = tiles[index];
+                for (const el of els)
+                    el.addEventListener("click", (ev) => ev.stopPropagation());
+                if (!tile) {
+                    panel.append(...els);
+                    return;
+                }
+                tile.className += only ? " zt-field zt-fieldonly" : " zt-field";
+                tile.append(...els);
+            };
             if (role === "host" && code !== "" && (phase === "connecting" || phase === "open")) {
                 if (shownName !== "") {
                     const nm = document.createElement("div");
@@ -907,7 +918,7 @@ export function createCoopPage(deps) {
                         keepServer(input.value);
                     }
                 });
-                panel.appendChild(input);
+                into(SERVER_ROW, false, input);
             }
             if (idle() && view === "name") {
                 const input = document.createElement("input");
@@ -928,7 +939,7 @@ export function createCoopPage(deps) {
                         void open("host");
                     }
                 });
-                panel.appendChild(input);
+                into(0, true, input);
                 setTimeout(() => {
                     input.focus();
                     if (!nameTyped)
@@ -980,7 +991,7 @@ export function createCoopPage(deps) {
                         deps.requestRender();
                     }
                 });
-                panel.append(input, play, saveBtn, verdict);
+                into(tiles.length - 1, false, input, play, saveBtn, verdict);
                 judge();
                 setTimeout(() => input.focus(), 0);
             }
@@ -1009,7 +1020,8 @@ export function createCoopPage(deps) {
                         void open("join", target.url, target.id);
                     }
                 });
-                panel.append(nm, line, input);
+                panel.append(nm, line);
+                into(0, true, input);
                 setTimeout(() => input.focus(), 0);
             }
             if (idle() && view === "join") {
@@ -1028,7 +1040,7 @@ export function createCoopPage(deps) {
                         void open("join");
                     }
                 });
-                panel.appendChild(input);
+                into(tiles.length - 1, true, input);
             }
             const line = document.createElement("div");
             line.className = "zt-note";
