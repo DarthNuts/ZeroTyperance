@@ -1,6 +1,7 @@
 import type { AppConstants } from "./constants.js";
 import type { AssetStore } from "./store.js";
 import type { StateStorage } from "./states.js";
+import { Question } from "./question.js";
 export const HD_SWITCH_KEYS: readonly string[] = ["zt.hd", "zt.hdres"];
 export type StorageAction = "reset" | "clear" | "forget";
 export const ABOUT_ROWS: readonly {
@@ -43,16 +44,7 @@ export async function runStorageAction(a: StorageAction, t: StorageTargets): Pro
     if (a === "forget")
         await t.states.clear();
 }
-export class StorageQuestion {
-    choice: "no" | "yes" = "no";
-    constructor(readonly action: StorageAction) { }
-    press(key: "left" | "right" | "choose" | "back"): "yes" | "no" | null {
-        if (key === "left" || key === "right") {
-            this.choice = this.choice === "no" ? "yes" : "no";
-            return null;
-        }
-        if (key === "back")
-            return "no";
-        return this.choice;
-    }
+export function storageQuestion(a: StorageAction): Question {
+    const row = ABOUT_ROWS.find((r) => r.id === a)!;
+    return new Question(`${row.label}?`, `${row.deletes.charAt(0).toUpperCase()}${row.deletes.slice(1)}.`);
 }

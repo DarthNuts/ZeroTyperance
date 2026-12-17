@@ -119,6 +119,7 @@ export interface Settings {
     };
     setup: {
         done: boolean;
+        howto?: boolean;
     };
     audio: {
         volume: number;
@@ -253,7 +254,7 @@ function normalizeHd(v: unknown, range: FovRange | undefined, d: HdSettings): Hd
 export function defaultSettings(c: AppConstants): Settings {
     return {
         version: SETTINGS_VERSION,
-        setup: { done: false },
+        setup: { done: false, howto: false },
         speed: { mode: "original", custom_steps: c.speed.customDefault },
         video: { scale: "fit", filter: "nearest", keep_aspect: true, renderer: "custom", hd: defaultHdSettings(), show_ping: false },
         audio: { volume: c.audio.volumeDefault, mute: false, voice_mode: "once_per_phrase", voice_interval: VOICE_INTERVAL_DEFAULT },
@@ -328,7 +329,7 @@ export function normalizeSettings(v: unknown, c: AppConstants, fov?: FovRange): 
     const scale = video.scale;
     return {
         version: SETTINGS_VERSION,
-        setup: { done: bool(setup.done, true) },
+        setup: { done: bool(setup.done, true), howto: bool(setup.howto, true) },
         speed: {
             mode: oneOf(speed.mode, ["original", "custom"], d.speed.mode),
             custom_steps: clampInt(speed.custom_steps, c.speed.customMin, c.speed.customMax, d.speed.custom_steps),

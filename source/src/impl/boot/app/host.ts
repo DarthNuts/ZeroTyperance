@@ -76,7 +76,7 @@ export interface HostApi {
     resume(): void;
     powerOnWithPassword(code: string, skipIntro: boolean): boolean;
     passwordNow(): {
-        readonly code: string;
+        readonly code: string | null;
         readonly episode: number;
         readonly floor: number;
     } | null;

@@ -8,14 +8,180 @@
       "id": "game",
       "label": "Your Mega Drive / Genesis ROM of Zero Tolerance (USA, Europe) (Rev A).",
       "help": "Royalty-free from technopop.net: Zerotole.bin, inside zerotole.zip.",
-      "formats": [{ "type": "file", "extensions": ["bin", "md", "gen"] }],
-      "dumps": [{ "name": "USA, Europe (Rev A)", "size": 2097152, "crc32": "23f603f5" }]
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "bin",
+            "md",
+            "gen"
+          ]
+        }
+      ],
+      "dumps": [
+        {
+          "name": "USA, Europe (Rev A)",
+          "size": 2097152,
+          "crc32": "23f603f5"
+        }
+      ]
     }
   ],
   "start": {
-    "program": ["ZeroTyperance.exe"],
-    "args": ["--port", "8812", "--rom", "{input:game}"]
+    "program": [
+      "ZeroTyperance.exe"
+    ],
+    "args": [
+      "--port",
+      "8812",
+      "--rom",
+      "{input:game}"
+    ]
   },
-  "saves": ["{data}/browser/Default/Local Storage/leveldb"],
-  "system": { "windows": { "version": "10" } }
+  "settings": [
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "in": "args",
+      "help": "Sets the game's Renderer row at every start (Custom is the HD view); Game's choice keeps the game's own setting.",
+      "choices": [
+        {
+          "label": "Game's choice",
+          "args": []
+        },
+        {
+          "label": "Original",
+          "args": [
+            "--renderer",
+            "original"
+          ]
+        },
+        {
+          "label": "Custom",
+          "args": [
+            "--renderer",
+            "custom"
+          ]
+        },
+        {
+          "label": "Classic smooth",
+          "args": [
+            "--renderer",
+            "classic_smooth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "controls",
+      "label": "Controls",
+      "in": "args",
+      "help": "Original: the console pad's buttons; Modern: mouse turning and separate keys; Game's choice keeps the game's own setting.",
+      "choices": [
+        {
+          "label": "Game's choice",
+          "args": []
+        },
+        {
+          "label": "Original",
+          "args": [
+            "--controls",
+            "original"
+          ]
+        },
+        {
+          "label": "Modern",
+          "args": [
+            "--controls",
+            "modern"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hud",
+      "label": "HUD",
+      "in": "args",
+      "help": "The HD view's status display, in the picture's corners or the console's bar; Game's choice keeps the game's own setting.",
+      "choices": [
+        {
+          "label": "Game's choice",
+          "args": []
+        },
+        {
+          "label": "Corners",
+          "args": [
+            "--hud",
+            "corners"
+          ]
+        },
+        {
+          "label": "Bar",
+          "args": [
+            "--hud",
+            "bar"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice",
+      "label": "Voice",
+      "in": "args",
+      "help": "Once per phrase: a phrase repeats at most once in the game's voice interval (10 s unless changed in the game); Once per interval: one announcement at most in it; Classic: every announcement; Game's choice keeps the game's own setting.",
+      "choices": [
+        {
+          "label": "Game's choice",
+          "args": []
+        },
+        {
+          "label": "Once per phrase",
+          "args": [
+            "--voice",
+            "once_per_phrase"
+          ]
+        },
+        {
+          "label": "Once per interval",
+          "args": [
+            "--voice",
+            "once"
+          ]
+        },
+        {
+          "label": "Classic",
+          "args": [
+            "--voice",
+            "classic"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fullscreen",
+      "label": "Full screen",
+      "in": "args",
+      "help": "Opens the game's window full screen (not when the game opens in the default browser).",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--fullscreen"
+          ]
+        }
+      ]
+    }
+  ],
+  "saves": [
+    "{data}/browser/Default/Local Storage/leveldb"
+  ],
+  "system": {
+    "windows": {
+      "version": "10"
+    }
+  }
 }

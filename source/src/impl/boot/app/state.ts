@@ -1,3 +1,4 @@
+import { TEST_ONLY_PW, passwordToSave } from "./password_now.js";
 import { Externals, freezeGraph, readGraph, thawGraph, writeGraph } from "../../release/savestate.js";
 import type { FreezeMemo, FrozenGraph, GraphData } from "../../release/savestate.js";
 import type { LcgRng } from "../../../rng.js";
@@ -31,6 +32,18 @@ export function externalsOf(k: StateKit): Externals {
 }
 export function canSave(session: NewGameSession | null): boolean {
     return session !== null && session.stage === "play" && session.tas === null && session.run !== null;
+}
+export function inLevelForPassword(session: NewGameSession | null, pauseOutside = false): boolean {
+    return session !== null && (session.stage === "play" || (session.stage === "pause" && !pauseOutside)) && session.tas === null && session.run !== null;
+}
+export function passwordNowOf(session: NewGameSession | null): {
+    readonly code: string | null;
+    readonly episode: number;
+    readonly floor: number;
+} | null {
+    if (!inLevelForPassword(session, TEST_ONLY_PW.pauseOutside39))
+        return null;
+    return { code: passwordToSave(session!.run!.state, session!.floorEntries, session!.carriedEntry), episode: session!.episode, floor: session!.floor };
 }
 export function saveCore(state: CoreState, k: StateKit): string {
     return JSON.stringify(writeGraph(state, externalsOf(k)));

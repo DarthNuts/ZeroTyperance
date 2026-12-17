@@ -283,7 +283,7 @@ export interface WaitingScreen {
 export interface CoopPageController {
     items(): Item[];
     adjust(index: number, delta: -1 | 1, chosen: boolean): void;
-    renderExtra(panel: HTMLElement): void;
+    renderExtra(panel: HTMLElement, tiles?: readonly HTMLElement[]): void;
     readonly phase: Phase;
     readonly inSession: boolean;
     setCode(text: string): void;
@@ -1002,7 +1002,18 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                 keepServer(t);
             }
         },
-        renderExtra(panel: HTMLElement): void {
+        renderExtra(panel: HTMLElement, tiles: readonly HTMLElement[] = []): void {
+            const into = (index: number, only: boolean, ...els: HTMLElement[]): void => {
+                const tile = tiles[index];
+                for (const el of els)
+                    el.addEventListener("click", (ev) => ev.stopPropagation());
+                if (!tile) {
+                    panel.append(...els);
+                    return;
+                }
+                tile.className += only ? " zt-field zt-fieldonly" : " zt-field";
+                tile.append(...els);
+            };
             if (role === "host" && code !== "" && (phase === "connecting" || phase === "open")) {
                 if (shownName !== "") {
                     const nm = document.createElement("div");
@@ -1038,7 +1049,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                     serverText = null;
                     keepServer(input.value);
                 } });
-                panel.appendChild(input);
+                into(SERVER_ROW, false, input);
             }
             if (idle() && view === "name") {
                 const input = document.createElement("input");
@@ -1055,7 +1066,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                     roomName = input.value;
                     void open("host");
                 } });
-                panel.appendChild(input);
+                into(0, true, input);
                 setTimeout(() => { input.focus(); if (!nameTyped)
                     input.select(); }, 0);
             }
@@ -1093,7 +1104,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                         deps.requestRender();
                     }
                 });
-                panel.append(input, play, saveBtn, verdict);
+                into(tiles.length - 1, false, input, play, saveBtn, verdict);
                 judge();
                 setTimeout(() => input.focus(), 0);
             }
@@ -1118,7 +1129,8 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                     code = normalizeCode(input.value);
                     void open("join", target.url, target.id);
                 } });
-                panel.append(nm, line, input);
+                panel.append(nm, line);
+                into(0, true, input);
                 setTimeout(() => input.focus(), 0);
             }
             if (idle() && view === "join") {
@@ -1134,7 +1146,7 @@ export function createCoopPage(deps: CoopPageDeps): CoopPageController {
                     code = normalizeCode(input.value);
                     void open("join");
                 } });
-                panel.appendChild(input);
+                into(tiles.length - 1, true, input);
             }
             const line = document.createElement("div");
             line.className = "zt-note";

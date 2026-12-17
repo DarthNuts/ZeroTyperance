@@ -157,9 +157,9 @@ export function withWizardValues(s: Settings, v: WizardValues): Settings {
 }
 export function finishWizard(s: Settings, v: WizardValues): Settings {
     const w = withWizardValues(s, v);
-    return { ...w, setup: { done: true } };
+    return { ...w, setup: { ...w.setup, done: true } };
 }
 export function closeWizard(s: Settings, initial: WizardValues, initialHd?: Settings["video"]["hd"]): Settings {
     const w = withWizardValues(s, initial);
-    return { ...w, ...(initialHd !== undefined ? { video: { ...w.video, hd: { ...initialHd } } } : {}), setup: { done: true } };
+    return { ...w, ...(initialHd !== undefined ? { video: { ...w.video, hd: { ...initialHd } } } : {}), setup: { ...w.setup, done: true } };
 }

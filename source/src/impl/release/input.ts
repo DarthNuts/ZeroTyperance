@@ -71,6 +71,9 @@ const BITS: Readonly<Record<Action, number>> = (() => {
         menu: 0, fullscreen: 0, mute: 0, state_save: 0, state_load: 0, pw_save: 0, renderer: 0, layout: 0, moment: 0, motion_log: 0,
     };
 })();
+export const TEST_ONLY_INPUT: {
+    release39: boolean;
+} = { release39: false };
 export class InputState {
     private keys: KeyBindings;
     private pad: PadBindings;
@@ -78,6 +81,8 @@ export class InputState {
     private padButtons: readonly boolean[] = [];
     private touch: ReadonlySet<Action> = new Set();
     private stick = { left: false, right: false, up: false, down: false };
+    private readonly stalePad = new Set<number>();
+    private staleStick = { left: false, right: false, up: false, down: false };
     private prevHeld = new Set<Action>();
     private edges: Action[] = [];
     constructor(keys: KeyBindings, pad: PadBindings, private readonly deadZone: number) {
@@ -108,11 +113,17 @@ export class InputState {
         this.refreshEdges();
     }
     setPad(buttons: readonly boolean[], axes: readonly number[]): void {
-        this.padButtons = buttons.slice();
         const x = axes[STICK_X] ?? 0;
         const y = axes[STICK_Y] ?? 0;
         const dz = this.deadZone;
-        this.stick = { left: x < -dz, right: x > dz, up: y < -dz, down: y > dz };
+        const raw = { left: x < -dz, right: x > dz, up: y < -dz, down: y > dz };
+        for (const k of [...this.stalePad])
+            if (buttons[k] !== true)
+                this.stalePad.delete(k);
+        const st = this.staleStick;
+        this.staleStick = { left: st.left && raw.left, right: st.right && raw.right, up: st.up && raw.up, down: st.down && raw.down };
+        this.padButtons = buttons.map((b, k) => b === true && !this.stalePad.has(k));
+        this.stick = { left: raw.left && !st.left, right: raw.right && !st.right, up: raw.up && !st.up, down: raw.down && !st.down };
         this.refreshEdges();
     }
     setTouch(actions: Iterable<Action>): void {
@@ -163,6 +174,12 @@ export class InputState {
         return out;
     }
     releaseAll(): void {
+        if (!TEST_ONLY_INPUT.release39) {
+            this.padButtons.forEach((b, k) => { if (b)
+                this.stalePad.add(k); });
+            const s = this.stick, st = this.staleStick;
+            this.staleStick = { left: st.left || s.left, right: st.right || s.right, up: st.up || s.up, down: st.down || s.down };
+        }
         this.heldCodes.clear();
         this.padButtons = [];
         this.touch = new Set();

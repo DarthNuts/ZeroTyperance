@@ -25,7 +25,7 @@ the results in the browser's storage. What it ships besides its code is the engi
 damage and the like, written as numbers) and the frame timing of the attract demos as measured on a console. To use
 your own copy of the ROM image instead, install with `ZT_NO_ROM=1` and pick it in the page.
 
-Version 0.3.8.
+Version 0.3.9.
 
 ## What it adds
 
@@ -62,10 +62,10 @@ The game plays as on the console. Around it ZeroTyperance adds:
 
 **Windows:** from the [latest release](https://github.com/DarthNuts/ZeroTyperance/releases/latest) download
 
-- **`ZeroTyperance-0.3.8-setup.exe`**, the installer: no administrator rights; it installs into
+- **`ZeroTyperance-0.3.9-setup.exe`**, the installer: no administrator rights; it installs into
   `%LOCALAPPDATA%\Programs\ZeroTyperance`, adds a Start menu entry (and, if you tick it, a desktop shortcut) and an
   entry in Settings → Apps for uninstalling. Running a newer setup later updates the game.
-- or **`ZeroTyperance-0.3.8-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
+- or **`ZeroTyperance-0.3.9-Windows-x64.zip`**, the portable app: unzip it anywhere (a USB stick works) and start
   `ZeroTyperance.exe` in its folder.
 
 Both include Node.js 24.22.2 and download the ROM image (see above) when installed or first started. The files
@@ -73,7 +73,7 @@ are not code-signed, so Windows SmartScreen may say "Windows protected your PC":
 anyway**.
 
 **Linux with RecompLauncher** (a Steam Deck, for example): the release also has
-**`ZeroTyperance-0.3.8-Linux-x64.tar.gz`**, the game with Node.js 24.22.2 and its start program
+**`ZeroTyperance-0.3.9-Linux-x64.tar.gz`**, the game with Node.js 24.22.2 and its start program
 `zerotyperance.sh`, made for RecompLauncher, which picks it on Linux by itself (see Play). Unpacked anywhere by hand,
 `./zerotyperance.sh` works as the `zerotyperance` command below does.
 
@@ -115,13 +115,19 @@ zerotyperance
 It serves the game on `http://localhost:8802/` and opens your browser (Chrome, Edge or Firefox). The first time,
 the page checks the ROM image and extracts the assets once (a few minutes); without the downloaded image it asks
 you to pick one. Close the program's window, or
-press Ctrl+C, to stop it. Options: `--port N`, `--no-open`, `--rom FILE` (your own copy of the ROM image).
+press Ctrl+C, to stop it. Options: `--port N`, `--no-open`, `--rom FILE` (your own copy of the ROM image),
+`--renderer original|custom|classic_smooth`, `--controls original|modern`, `--hud corners|bar`, `--voice once_per_phrase|once|classic` (set at this start as on
+the game's own pages, and kept), `--fullscreen` (the app window of `ZeroTyperance.exe` under RecompLauncher; an Edge or Chrome that already runs
+ignores it, and so does the default browser).
 
 **RecompLauncher** (Windows, Linux): its setup screen asks for your ROM image and checks it; Play then opens the
 game's window, and closing that window ends the game. On Linux that window is a Chrome, Chromium, Edge or Brave app
 window (the Flatpak ones too; game pads were tested with Chrome's Flatpak on a Steam Deck, its own controls
 included); with none of these browsers the game opens in your default browser and runs until RecompLauncher stops it. The game does not download the ROM image
-then.
+then. RecompLauncher's page of the game has the settings Renderer, Controls, HUD, Voice and Full screen: a choice other than
+Game's choice is set at every start (and shown on the game's own pages); Game's choice keeps what you chose in the game. With one of Renderer, Controls, HUD or Voice chosen there, the game's
+setup wizard does not open at the first start. The game's own window has **Quit** as the last row of its menu's first
+page (a full-screen window has no close button).
 
 ### Where your settings are kept
 

@@ -1,5 +1,5 @@
 // ZeroTyperance launcher: serves the game page and the co-op server on one port, then opens the browser.
-//   zerotyperance [--port N] [--no-open] [--rom FILE] [--version] [--help]
+//   zerotyperance [--port N] [--no-open] [--rom FILE] [--renderer R] [--controls C] [--hud H] [--voice V] [--fullscreen] [--version] [--help]
 // A second start while one runs only opens the browser. The page keeps the extracted assets in the browser's
 // storage for http://localhost:PORT, so keep the same port between runs (the default is 8802).
 import http from 'node:http';
@@ -15,21 +15,43 @@ const ROM = path.join(HERE, 'rom', 'Zerotole.bin'); // the installer's download 
 const VERSION = fs.readFileSync(path.join(HERE, 'VERSION'), 'utf8').trim();
 const DEFAULT_PORT = 8802;
 
+// The settings a launcher may choose (RecompLauncher's settings rows): the page applies them from its address's query
+// at its start, as the player's choice on its rows, and stores them. The order is the page's order.
+const START = { renderer: ['original', 'custom', 'classic_smooth'], controls: ['original', 'modern'], hud: ['corners', 'bar'], voice: ['once_per_phrase', 'once', 'classic'] };
+
 const USAGE = `ZeroTyperance ${VERSION}
-usage: zerotyperance [--port N] [--no-open] [--rom FILE] [--version]
-  --port N    serve on port N (default ${DEFAULT_PORT}); the browser keeps your assets per port
-  --no-open   do not open the browser
-  --rom FILE  your copy of the ROM image (default: the one the installer downloaded, if any)
+usage: zerotyperance [--port N] [--no-open] [--rom FILE] [--renderer R] [--controls C] [--hud H] [--voice V] [--fullscreen] [--version]
+  --port N        serve on port N (default ${DEFAULT_PORT}); the browser keeps your assets per port
+  --no-open       do not open the browser
+  --rom FILE      your copy of the ROM image (default: the one the installer downloaded, if any)
+  --renderer R    set the renderer at this start: ${START.renderer.join(', ')}
+  --controls C    set the controls at this start: ${START.controls.join(', ')}
+  --hud H         set the HD view's HUD at this start: ${START.hud.join(', ')}
+  --voice V       set the voice mode at this start: ${START.voice.join(', ')}
+  --fullscreen    the app window of ZeroTyperance.exe / zerotyperance.sh under RecompLauncher opens full screen
 Close this window (or press Ctrl+C) to stop the game server.`;
 
+// '?renderer=..&controls=..&hud=..&voice=..' of the chosen settings, '' without any
+function startQuery(start) {
+  const q = Object.keys(START).filter((k) => start[k]).map((k) => `${k}=${start[k]}`);
+  return q.length ? `?${q.join('&')}` : '';
+}
+
 function parseArgs(av) {
-  const o = { port: DEFAULT_PORT, open: true };
+  const o = { port: DEFAULT_PORT, open: true, start: {} };
   for (let i = 0; i < av.length; i++) {
     const a = av[i];
+    if (i + 1 >= av.length && ['--port', '--rom', '--renderer', '--controls', '--hud', '--voice'].includes(a)) throw new Error(`${a} needs a value`);
     if (a === '--port' && i + 1 < av.length) {
       o.port = Number(av[++i]);
       if (!Number.isInteger(o.port) || o.port < 1 || o.port > 65535) throw new Error(`bad port ${av[i]}`);
-    } else if (a === '--no-open') o.open = false;
+    } else if ((a === '--renderer' || a === '--controls' || a === '--hud' || a === '--voice') && i + 1 < av.length) {
+      const k = a.slice(2);
+      const v = av[++i];
+      if (!START[k].includes(v)) throw new Error(`${a} takes ${START[k].join(', ')} (not ${v})`);
+      o.start[k] = v;
+    } else if (a === '--fullscreen') o.fullscreen = true;
+    else if (a === '--no-open') o.open = false;
     else if (a === '--rom' && i + 1 < av.length) o.rom = path.resolve(av[++i]);
     else if (a === '--version' || a === '-v') o.version = true;
     else if (a === '--help' || a === '-h') o.help = true;
@@ -75,7 +97,7 @@ async function main() {
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`zerotyperance: ${e.message}\n\n${USAGE}`); process.exit(2); }
   if (o.version) { console.log(VERSION); return; }
   if (o.help) { console.log(USAGE); return; }
-  const url = `http://localhost:${o.port}/`;
+  const url = `http://localhost:${o.port}/${startQuery(o.start)}`;
   const found = await probe(o.port);
   if (found.state === 'ours' && found.version !== VERSION) {
     console.error(`zerotyperance: ZeroTyperance ${found.version} still runs on port ${o.port}: close its window, then start ${VERSION} again`);

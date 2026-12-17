@@ -1,11 +1,12 @@
 #!/bin/sh
 # zerotyperance.sh - the start program of the Linux package of ZeroTyperance.
-#   zerotyperance.sh [--port N] [--rom FILE]
+#   zerotyperance.sh [--port N] [--rom FILE] [--renderer R] [--controls C] [--hud H] [--voice V] [--fullscreen]
 # Run by hand: the same as launch.mjs (serves the game and opens the default browser; Ctrl+C stops it).
 # Under RecompLauncher (RECOMPLAUNCHER_DATA is set): starts the game server without a browser, opens a Chrome /
 # Chromium / Edge / Brave app window (native or Flatpak) with a browser profile of its own in that folder, and
 # closing the window ends the program and the server. With no such browser the default browser opens the page and
-# the server runs until RecompLauncher stops the game.
+# the server runs until RecompLauncher stops the game. RecompLauncher's settings rows add --renderer, --controls,
+# --hud and --voice (put into the page's address: the page applies and stores them at its start) and --fullscreen (the app window).
 # Environment: ZT_BROWSER = a browser command to use instead of the search (tests).
 HERE=$(cd "$(dirname "$0")" && pwd -P) || exit 1
 NODE="$HERE/node/bin/node"
@@ -17,9 +18,16 @@ if [ -z "${RECOMPLAUNCHER_DATA:-}" ]; then
 fi
 
 PORT=8802
-prev=
+R=; C=; H=; V=; FULL=; prev=
 for a in "$@"; do
-  [ "$prev" = "--port" ] && PORT=$a
+  case "$prev" in
+    --port) PORT=$a ;;
+    --renderer) R=$a ;;
+    --controls) C=$a ;;
+    --hud) H=$a ;;
+    --voice) V=$a ;;
+  esac
+  [ "$a" = "--fullscreen" ] && FULL=1
   prev=$a
 done
 URL="http://localhost:$PORT/"
@@ -34,6 +42,22 @@ if [ -f "$LOG" ] && [ "$(wc -c <"$LOG")" -gt 1000000 ]; then : >"$LOG"; fi
 echo "--- $(date '+%Y-%m-%d %H:%M:%S') ZeroTyperance $VERSION" >>"$LOG"
 
 say() { echo "[zerotyperance] $*" >>"$LOG"; echo "[zerotyperance] $*" >&2; }
+
+# the page's address with the chosen settings, in the page's order (launch.mjs checks the same values)
+bad() { say "$1 takes $2 (not $3)"; exit 2; }
+case "$prev" in --port|--rom|--renderer|--controls|--hud|--voice) say "$prev needs a value"; exit 2 ;; esac
+case "$R" in ''|original|custom|classic_smooth) ;; *) bad --renderer "original, custom, classic_smooth" "$R" ;; esac
+case "$C" in ''|original|modern) ;; *) bad --controls "original, modern" "$C" ;; esac
+case "$H" in ''|corners|bar) ;; *) bad --hud "corners, bar" "$H" ;; esac
+case "$V" in ''|once_per_phrase|once|classic) ;; *) bad --voice "once_per_phrase, once, classic" "$V" ;; esac
+Q=
+[ -n "$R" ] && Q="${Q}&renderer=$R"
+[ -n "$C" ] && Q="${Q}&controls=$C"
+[ -n "$H" ] && Q="${Q}&hud=$H"
+[ -n "$V" ] && Q="${Q}&voice=$V"
+PAGE="$URL${Q:+?${Q#&}}"
+# the app window's address: + window=app, the page's Quit row (ZT-APP-RELEASE 4.3); the default browser gets $PAGE
+APP_PAGE="$URL?${Q:+${Q#&}&}window=app"
 
 SERVER=
 BROWSER=
@@ -95,23 +119,23 @@ find_browser() {
 }
 
 if ! found=$(find_browser); then
-  say "no Chrome, Chromium, Edge or Brave: opening $URL in the default browser; the game runs until it is stopped"
-  xdg-open "$URL" >>"$LOG" 2>&1 || say "open $URL in your browser"
+  say "no Chrome, Chromium, Edge or Brave: opening $PAGE in the default browser; the game runs until it is stopped"
+  xdg-open "$PAGE" >>"$LOG" 2>&1 || say "open $PAGE in your browser"
   [ -n "$SERVER" ] && wait "$SERVER"
   exit 0
 fi
 kind=${found%% *}
 name=${found#* }
-say "opening $URL in $kind $name"
+say "opening $APP_PAGE in $kind $name${FULL:+ (full screen)}"
 t0=$(date +%s)
 if [ "$kind" = "flatpak" ]; then
   # the profile lives in RecompLauncher's data folder: give this run of the Flatpak browser that folder.
   # /run/udev (read only): Chromium finds game pads through udev; without it a Flatpak browser sees none, even
   # with the devices (Steam Deck: the Steam virtual pad is /dev/input/js0 + eventN, its udev record is not)
-  flatpak run --filesystem="$DATA" --filesystem=/run/udev:ro "$name" --app="$URL" --user-data-dir="$PROFILE" --disk-cache-dir="$CACHE" \
+  flatpak run --filesystem="$DATA" --filesystem=/run/udev:ro "$name" --app="$APP_PAGE" ${FULL:+--start-fullscreen} --user-data-dir="$PROFILE" --disk-cache-dir="$CACHE" \
     --no-first-run --no-default-browser-check --disable-background-mode >>"$LOG" 2>&1 &
 else
-  "$name" --app="$URL" --user-data-dir="$PROFILE" --disk-cache-dir="$CACHE" \
+  "$name" --app="$APP_PAGE" ${FULL:+--start-fullscreen} --user-data-dir="$PROFILE" --disk-cache-dir="$CACHE" \
     --no-first-run --no-default-browser-check --disable-background-mode >>"$LOG" 2>&1 &
 fi
 BROWSER=$!

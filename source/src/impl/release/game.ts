@@ -221,7 +221,7 @@ export class GameHost {
         return ok;
     }
     passwordNow(): {
-        readonly code: string;
+        readonly code: string | null;
         readonly episode: number;
         readonly floor: number;
     } | null {

@@ -52,7 +52,13 @@ const put = (name, from) => {
   copyFileSync(from, p);
   names.push(name);
 };
-for (const n of readdirSync(join(here, "static")).sort()) put(n, join(here, "static", n));
+const putStatic = (dir, prefix) => {
+  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    if (e.isDirectory()) putStatic(join(dir, e.name), prefix + e.name + "/");
+    else put(prefix + e.name, join(dir, e.name));
+  }
+};
+putStatic(join(here, "static"), "");
 const shipped = JSON.parse(readFileSync(join(here, "shipped.json"), "utf8"));
 for (const m of shipped) put("dist/" + m, join(here, ".build", ...m.split("/")));
 const { workerScript, WORKER_FILE } = await import(pathToFileURL(join(here, ".build", "impl", "release", "offline.js")).href);

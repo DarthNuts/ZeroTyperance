@@ -1,7 +1,11 @@
 // ZeroTyperance.exe - the native launcher of the Windows packages (portable zip and setup.exe).
-//   ZeroTyperance.exe [--port N] [--no-open] [--rom FILE]
+//   ZeroTyperance.exe [--port N] [--no-open] [--rom FILE] [--renderer R] [--controls C] [--hud H] [--voice V] [--fullscreen]
 //                                             start (or only open the window of the one that runs on that port);
-//                                             --rom FILE: the player's ROM image, nothing is downloaded
+//                                             --rom FILE: the player's ROM image, nothing is downloaded;
+//                                             --renderer original|custom|classic_smooth, --controls original|modern,
+//                                             --hud corners|bar, --voice once_per_phrase|once|classic:
+//                                             put into the page's address (the page applies and
+//                                             stores them at its start); --fullscreen: the app window full screen
 //   ZeroTyperance.exe --quit [--port N]        stop the one on that port; returns when it has stopped (<= 5 s)
 // Runs node\node.exe launch.mjs hidden, in one job object (KILL_ON_JOB_CLOSE: the children never outlive this
 // process), keeps a tray icon, opens an Edge / Chrome app window on http://localhost:N/.
@@ -46,7 +50,11 @@ static wchar_t g_rom[PATHCAP];      // --rom FILE, a full path; empty: rom\Zerot
 static wchar_t g_data[PATHCAP];     // RECOMPLAUNCHER_DATA; empty: the browser's usual profile
 static int g_port = DEFAULT_PORT;
 static int g_open = 1;
+static wchar_t g_query[96];         // '?renderer=..&controls=..&hud=..&voice=..' (RecompLauncher's settings rows), or empty
+static int g_fullscreen;            // --fullscreen: the app window opens full screen
+#define ZT_COPY_START 0x5A54u       // WM_COPYDATA tag of another start's window request (its settings)
 static int g_test;                  // ZT_LAUNCHER_TEST=1: no MessageBox
+static wchar_t g_browser[PATHCAP];  // ZT_LAUNCHER_BROWSER (tests): this program instead of Edge / Chrome
 static HINSTANCE g_inst;
 static HANDLE g_log = INVALID_HANDLE_VALUE;
 static HANDLE g_nul = INVALID_HANDLE_VALUE;
@@ -55,7 +63,7 @@ static HANDLE g_quitEvt;
 static HWND g_hwnd;
 static CRITICAL_SECTION g_cs;
 static volatile LONG g_quitting;
-static volatile LONG g_ready;
+static int g_uiReady;               // WM_W_READY handled (UI thread): an Open now opens at once
 static int g_wantOpen;
 static int g_exit;
 static NOTIFYICONDATAW g_nid;
@@ -306,7 +314,6 @@ static DWORD WINAPI worker(LPVOID unused)
         }
     }
     logw(L"[launcher] server answers on port %d (%lu ms)", g_port, GetTickCount() - t0);
-    InterlockedExchange(&g_ready, 1);
     PostMessageW(g_hwnd, WM_W_READY, 0, 0);
     if (wait_proc(n, INFINITE) == 1) {
         DWORD c = 1;
@@ -362,14 +369,15 @@ static DWORD WINAPI window_watch(LPVOID proc)
     return 0;
 }
 
-static int run_app(const wchar_t *exe, const wchar_t *url)
+static int run_app(const wchar_t *exe, const wchar_t *url, int full)
 {
     wchar_t cmd[PATHCAP * 4];
     if (g_data[0])
-        _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" --app=%ls --user-data-dir=\"%ls\\browser\" --disk-cache-dir=\"%ls\\cache\\browser\" "
-                   L"--no-first-run --no-default-browser-check --disable-background-mode", exe, url, g_data, g_data);
+        _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" --app=\"%ls\"%ls --user-data-dir=\"%ls\\browser\" --disk-cache-dir=\"%ls\\cache\\browser\" "
+                   L"--no-first-run --no-default-browser-check --disable-background-mode", exe, url,
+                   full ? L" --start-fullscreen" : L"", g_data, g_data);
     else
-        _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" --app=%ls", exe, url);
+        _snwprintf(cmd, PATHCAP * 4 - 1, L"\"%ls\" --app=\"%ls\"%ls", exe, url, full ? L" --start-fullscreen" : L"");
     cmd[PATHCAP * 4 - 1] = 0;
     STARTUPINFOW si;
     memset(&si, 0, sizeof si);
@@ -386,16 +394,24 @@ static int run_app(const wchar_t *exe, const wchar_t *url)
 
 static void open_window(void)
 {
-    wchar_t url[64], p[PATHCAP];
-    _snwprintf(url, 63, L"http://localhost:%d/", g_port);
-    url[63] = 0;
+    wchar_t url[160], p[PATHCAP];
+    _snwprintf(url, 159, L"http://localhost:%d/%ls", g_port, g_query);
+    url[159] = 0;
+    wchar_t app[176];   // the app window's address: + window=app, the page's Quit row (ZT-APP-RELEASE 4.3); never the default browser's
+    _snwprintf(app, 175, L"%ls%lswindow=app", url, g_query[0] ? L"&" : L"?");
+    app[175] = 0;
+    // the settings and full screen belong to this start's window: a later Open (tray) opens the plain address, windowed
+    g_query[0] = 0;
+    int full = g_fullscreen;
+    g_fullscreen = 0;
+    if (g_browser[0] && run_app(g_browser, app, full)) return;
     if (app_path(L"msedge.exe", p, PATHCAP) || under_env(L"ProgramFiles(x86)", L"Microsoft\\Edge\\Application\\msedge.exe", p, PATHCAP) ||
         under_env(L"ProgramFiles", L"Microsoft\\Edge\\Application\\msedge.exe", p, PATHCAP))
-        if (run_app(p, url)) return;
+        if (run_app(p, app, full)) return;
     if (app_path(L"chrome.exe", p, PATHCAP) || under_env(L"ProgramFiles", L"Google\\Chrome\\Application\\chrome.exe", p, PATHCAP) ||
         under_env(L"ProgramFiles(x86)", L"Google\\Chrome\\Application\\chrome.exe", p, PATHCAP) ||
         under_env(L"LOCALAPPDATA", L"Google\\Chrome\\Application\\chrome.exe", p, PATHCAP))
-        if (run_app(p, url)) return;
+        if (run_app(p, app, full)) return;
     logw(L"[launcher] no Edge or Chrome: opening %ls with the default browser", url);
     ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
 }
@@ -432,9 +448,19 @@ static void tray_menu(HWND h)
     DestroyMenu(m);
 }
 
+// a query this launcher builds itself: empty, or '?' + [a-z_=&] only (another start's WM_COPYDATA is checked with it)
+static int query_ok(const wchar_t *q)
+{
+    if (!q[0]) return 1;
+    if (q[0] != L'?' || wcslen(q) >= 96) return 0;
+    for (const wchar_t *c = q + 1; *c; c++)
+        if (!((*c >= L'a' && *c <= L'z') || *c == L'_' || *c == L'=' || *c == L'&')) return 0;
+    return 1;
+}
+
 static void do_open(void)
 {
-    if (g_ready) open_window();
+    if (g_uiReady) open_window();
     else g_wantOpen = 1;
 }
 
@@ -469,10 +495,27 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         logw(L"[launcher] another start asked for the window");
         do_open();
         return 0;
+    case WM_COPYDATA: {
+        // another start's window request with its settings: L'0'/L'1' (--fullscreen), then its query, NUL-terminated
+        const COPYDATASTRUCT *cd = (const COPYDATASTRUCT *)l;
+        if (!cd || cd->dwData != ZT_COPY_START || !cd->lpData || cd->cbData < 2 * sizeof(wchar_t) ||
+            cd->cbData > sizeof g_query + sizeof(wchar_t) || cd->cbData % sizeof(wchar_t))
+            return FALSE;
+        const wchar_t *s = (const wchar_t *)cd->lpData;
+        size_t n = cd->cbData / sizeof(wchar_t);
+        if (s[n - 1] || !query_ok(s + 1)) return FALSE;
+        g_fullscreen = s[0] == L'1';
+        memcpy(g_query, s + 1, (n - 1) * sizeof(wchar_t));
+        logw(L"[launcher] another start asked for the window (%ls%ls)", g_query[0] ? g_query : L"no settings",
+             g_fullscreen ? L", full screen" : L"");
+        do_open();
+        return TRUE;
+    }
     case WM_W_ROMBALLOON:
         balloon(L"ZeroTyperance", L"Getting the ROM image from technopop.net (first start)");
         return 0;
     case WM_W_READY:
+        g_uiReady = 1;
         if (!g_data[0]) balloon(L"ZeroTyperance", L"ZeroTyperance keeps running here: right-click, Quit to stop it.");
         if (g_open || g_wantOpen) open_window();
         return 0;
@@ -537,8 +580,13 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmdline, int show)
     (void)prev; (void)cmdline; (void)show;
     g_inst = hi;
     int quit = 0, argc = 0;
+    const wchar_t *setv[4] = { NULL, NULL, NULL, NULL };   // renderer, controls, hud, voice: the page's order
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     for (int i = 1; argv && i < argc; i++) {
+        if (i + 1 >= argc && (!wcscmp(argv[i], L"--port") || !wcscmp(argv[i], L"--rom") || !wcscmp(argv[i], L"--renderer") ||
+                              !wcscmp(argv[i], L"--controls") || !wcscmp(argv[i], L"--hud") ||
+                              !wcscmp(argv[i], L"--voice")))
+            return 2;   // an option without its value
         if (!wcscmp(argv[i], L"--port") && i + 1 < argc) {
             wchar_t *e;
             long v = wcstol(argv[++i], &e, 10);
@@ -547,13 +595,33 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmdline, int show)
         } else if (!wcscmp(argv[i], L"--rom") && i + 1 < argc) {
             DWORD k = GetFullPathNameW(argv[++i], PATHCAP, g_rom, NULL);
             if (k == 0 || k >= PATHCAP) return 2;
-        } else if (!wcscmp(argv[i], L"--no-open")) g_open = 0;
+        } else if ((!wcscmp(argv[i], L"--renderer") || !wcscmp(argv[i], L"--controls") || !wcscmp(argv[i], L"--hud") ||
+                    !wcscmp(argv[i], L"--voice")) && i + 1 < argc) {
+            const wchar_t *k = argv[i] + 2, *v = argv[++i];
+            int ok = !wcscmp(k, L"renderer") ? (!wcscmp(v, L"original") || !wcscmp(v, L"custom") || !wcscmp(v, L"classic_smooth"))
+                   : !wcscmp(k, L"controls") ? (!wcscmp(v, L"original") || !wcscmp(v, L"modern"))
+                   : !wcscmp(k, L"hud") ? (!wcscmp(v, L"corners") || !wcscmp(v, L"bar"))
+                   : (!wcscmp(v, L"once_per_phrase") || !wcscmp(v, L"once") || !wcscmp(v, L"classic"));
+            if (!ok) return 2;
+            if (!wcscmp(k, L"renderer")) setv[0] = v; else if (!wcscmp(k, L"controls")) setv[1] = v;
+            else if (!wcscmp(k, L"hud")) setv[2] = v; else setv[3] = v;
+        } else if (!wcscmp(argv[i], L"--fullscreen")) g_fullscreen = 1;
+        else if (!wcscmp(argv[i], L"--no-open")) g_open = 0;
         else if (!wcscmp(argv[i], L"--quit")) quit = 1;
+    }
+    static const wchar_t *setk[4] = { L"renderer", L"controls", L"hud", L"voice" };
+    for (int k = 0; k < 4; k++) {
+        if (!setv[k]) continue;
+        size_t n = wcslen(g_query);
+        _snwprintf(g_query + n, 95 - n, L"%ls%ls=%ls", n ? L"&" : L"?", setk[k], setv[k]);
+        g_query[95] = 0;
     }
     DWORD dn = GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA", g_data, PATHCAP);
     if (dn == 0 || dn >= PATHCAP) g_data[0] = 0;
     wchar_t tv[8];
     g_test = GetEnvironmentVariableW(L"ZT_LAUNCHER_TEST", tv, 8) > 0 && tv[0] == L'1';
+    DWORD bn = g_test ? GetEnvironmentVariableW(L"ZT_LAUNCHER_BROWSER", g_browser, PATHCAP) : 0;
+    if (bn == 0 || bn >= PATHCAP) g_browser[0] = 0;
 
     wchar_t mname[64];
     _snwprintf(mname, 63, L"Local\\ZeroTyperance-%d", g_port);
@@ -570,8 +638,17 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, LPWSTR cmdline, int show)
     HANDLE mtx = CreateMutexW(NULL, FALSE, mname);
     if (mtx && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (g_open) {
+            // the running one opens the window with THIS start's settings (audit 16 S1)
             HWND h = find_instance(g_port, 3000);
-            if (h) PostMessageW(h, WM_SHOWREQ, 0, 0);
+            if (h) {
+                wchar_t req[100];
+                req[0] = g_fullscreen ? L'1' : L'0';
+                wcscpy(req + 1, g_query);
+                COPYDATASTRUCT cd = { ZT_COPY_START, (DWORD)((wcslen(req) + 1) * sizeof(wchar_t)), req };
+                DWORD_PTR r = 0;
+                if (!SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 5000, &r) || !r)
+                    PostMessageW(h, WM_SHOWREQ, 0, 0);
+            }
         }
         return 0;
     }
