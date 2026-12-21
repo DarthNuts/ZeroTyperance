@@ -2,14 +2,14 @@ import { EDGE_CONST, EDGE_LIVE, EDGE_RAMP, EDGE_SKY, beyondEdges, bandFunction, 
 import { hdProjection } from "./column.js";
 import { laneBeyondD0 } from "../shear.js";
 import { FULL_HEIGHT, MESH_FLOATS, buildHdMesh, meshChanged, metatexChanged } from "./mesh.js";
-import { glDrawState, outsideRowsGlsl, quadExtentGlsl } from "./gl_state.js";
+import { GL_FAR, depthOnlyGlsl, glDrawState, outsideRowsGlsl, quadExtentGlsl } from "./gl_state.js";
 import { ArtAtlas, BB_INSTANCE_FLOATS, TableSet, buildBillboardInstances, packInstances } from "./billboard_gl.js";
 import { METATEXTURE_SLOTS } from "../floor_map.js";
 import { FRAMING_HALF_ANGLE, farOriginUniform, farSkyShift, frameGeometry, framingFor, framingUniform, farLayerUsed, packFarTexture } from "./framing.js";
 const TEXTURES_PER_ROW = 16;
 const BETA_STEPS_PER_UNIT = 4;
 const BYTES_PER_FLOAT = 4;
-const FAR = 65536;
+const FAR = GL_FAR;
 const COLUMN_CENTRE_PHASE = 0.5;
 const FAR_UNIT = 9;
 const BB_ART_UNIT = 7;
@@ -19,11 +19,6 @@ const BETA_ORIG_UNIT = 11;
 const EDGE_UNIT = 12;
 const STRIP_DEPTH_BIAS = "0.0001";
 let availableCache = null;
-const DEPTH_FRAGMENT = `#version 300 es
-precision highp float;
-out vec4 outColor;
-void main() { outColor = vec4(0.0); }
-`;
 function vertexSource() {
     return `#version 300 es
 precision highp float;
@@ -41,7 +36,7 @@ uniform float uNear;
 uniform float uCell;
 uniform int uStrip;
 uniform float uFull;  // 4.4a draft 28 (gl_state.ts): 1 = every face's quad spans the whole height in this pass
-invariant gl_Position; // the depth pass and the colour pass give one face the same depth (the colour pass tests EQUAL)
+invariant gl_Position; // 4.4a draft 38: the two passes run this one program; what is left of a rounding difference is inside the first pass's offset
 out float vF;
 out float vG;
 flat out vec4 vP;     // word, uBase, uSpan, flags
@@ -305,6 +300,7 @@ uniform int uShaded;
 uniform int uSmoothFilter;
 uniform float uBeamFirst;
 uniform float uStairWord;      // 4.4a draft 28 (gl_state.ts stairFill): 1 = a stair face fills only with a ramp word not zero
+uniform float uDepthOnly;      // 4.4a draft 38 (gl_state.ts depthOnlyGlsl): 1 = the depth-only pass; read by this stage alone
 in float vF;
 in float vG;
 flat in vec4 vP;
@@ -347,6 +343,7 @@ float betaAt(float c) {
   return mix(a, b, x - float(i));
 }
 void main() {
+${depthOnlyGlsl()}
   float F = vF;
   float g = vG;
   int fl = int(vP.w + 0.5);
@@ -718,7 +715,6 @@ void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2
             bg: this.link(fullscreen, bgFragment(N), false),
             wall: this.link(vertexSource(), wallFragment(N), true),
             strip: this.link(vertexSource(), stripFragment(N), true),
-            depth: this.link(vertexSource(), DEPTH_FRAGMENT, true),
             cab: this.linkCab(),
         };
         this.programKey = st.R;
@@ -1086,24 +1082,32 @@ void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2
         gl.bindVertexArray(this.emptyVao ?? (this.emptyVao = gl.createVertexArray()));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.enable(gl.DEPTH_TEST);
-        const ds = glDrawState(params);
-        const depthFn = (d) => (d === "EQUAL" ? gl.EQUAL : gl.LEQUAL);
-        gl.bindVertexArray(this.faceVao);
+        const ds = glDrawState({ stairOwner: params.stairOwner });
+        const depthFn = (d) => {
+            if (d !== "LEQUAL")
+                throw new Error("HD faces: only a nearer-or-equal depth test is drawn (4.4a draft 38)");
+            return gl.LEQUAL;
+        };
+        const faceProgram = progs.wall;
         for (const pass of ds.passes) {
             gl.depthFunc(depthFn(pass.depthFunc));
             gl.depthMask(pass.depthWrite);
-            if (!pass.colour) {
-                gl.colorMask(false, false, false, false);
-                common(progs.depth);
-                gl.uniform1i(gl.getUniformLocation(progs.depth, "uStrip"), 0);
-                gl.uniform1f(gl.getUniformLocation(progs.depth, "uFull"), pass.extent === "all" ? 1 : 0);
-                gl.drawArrays(gl.TRIANGLES, 0, this.mesh.faceCount * 6);
-                gl.colorMask(true, true, true, true);
-                continue;
-            }
             this.wallPass(progs, common, params, sh, snap, pass.extent === "all" ? 1 : 0, ds.stairFill === "word" ? 1 : 0);
+            gl.uniform1f(gl.getUniformLocation(faceProgram, "uDepthOnly"), pass.colour ? 0 : 1);
+            if (!pass.colour)
+                gl.colorMask(false, false, false, false);
+            if (pass.depthOffset) {
+                gl.polygonOffset(0, C.DEPTH_PASS.UNITS);
+                gl.enable(gl.POLYGON_OFFSET_FILL);
+            }
             gl.bindVertexArray(this.faceVao);
             gl.drawArrays(gl.TRIANGLES, 0, this.mesh.faceCount * 6);
+            if (pass.depthOffset) {
+                gl.disable(gl.POLYGON_OFFSET_FILL);
+                gl.polygonOffset(0, 0);
+            }
+            if (!pass.colour)
+                gl.colorMask(true, true, true, true);
         }
         gl.depthMask(true);
         gl.depthFunc(depthFn(ds.stripDepthFunc));

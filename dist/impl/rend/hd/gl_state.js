@@ -1,19 +1,36 @@
 import { FLAG_LIFT, FLAG_RAMP, FLAG_STAIR } from "./mesh.js";
 export const GL_DRAW_STATE = Object.freeze({
     passes: Object.freeze([
-        Object.freeze({ extent: "all", depthFunc: "LEQUAL", depthWrite: true, colour: false }),
-        Object.freeze({ extent: "all", depthFunc: "EQUAL", depthWrite: false, colour: true }),
+        Object.freeze({ extent: "all", depthFunc: "LEQUAL", depthWrite: true, colour: false, depthOffset: true }),
+        Object.freeze({ extent: "all", depthFunc: "LEQUAL", depthWrite: true, colour: true, depthOffset: false }),
+    ]),
+    stairFill: "word",
+    stripDepthFunc: "LEQUAL",
+});
+export const GL_DRAW_STATE_D28 = Object.freeze({
+    passes: Object.freeze([
+        Object.freeze({ extent: "all", depthFunc: "LEQUAL", depthWrite: true, colour: false, depthOffset: false }),
+        Object.freeze({ extent: "all", depthFunc: "EQUAL", depthWrite: false, colour: true, depthOffset: false }),
     ]),
     stairFill: "word",
     stripDepthFunc: "LEQUAL",
 });
 export const GL_DRAW_STATE_D27 = Object.freeze({
-    passes: Object.freeze([Object.freeze({ extent: "fill", depthFunc: "LEQUAL", depthWrite: true, colour: true })]),
+    passes: Object.freeze([Object.freeze({ extent: "fill", depthFunc: "LEQUAL", depthWrite: true, colour: true, depthOffset: false })]),
     stairFill: "always",
     stripDepthFunc: "LEQUAL",
 });
 export function glDrawState(params) {
-    return params.stairOwner === false ? GL_DRAW_STATE_D27 : GL_DRAW_STATE;
+    return params.stairOwner === false ? GL_DRAW_STATE_D27 : params.depthPass === false ? GL_DRAW_STATE_D28 : GL_DRAW_STATE;
+}
+export const GL_FAR = 65536;
+export const GL_DEPTH_STEPS = (1 << 24) - 1;
+export function depthSteps(F, near) {
+    const ndc = ((GL_FAR + near) - (2 * GL_FAR * near) / F) / (GL_FAR - near);
+    return Math.round(((ndc + 1) / 2) * GL_DEPTH_STEPS);
+}
+export function depthOnlyGlsl() {
+    return `  if (uDepthOnly > 0.5) { outColor = vec4(0.0); return; } // 4.4a draft 38: the depth-only pass drops no fragment (the colour is masked off)`;
 }
 export function quadFullHeight(pass, flags) {
     return pass.extent === "all" || (flags & (FLAG_RAMP | FLAG_STAIR)) !== 0;
