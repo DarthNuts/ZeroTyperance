@@ -60,6 +60,7 @@ export interface HdParams {
     readonly laneClamp?: boolean;
     readonly stairWord?: boolean;
     readonly stairOwner?: boolean;
+    readonly depthPass?: boolean;
 }
 export const EDGE_SKY = 1;
 export const EDGE_RAMP = 2;

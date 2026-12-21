@@ -33,6 +33,9 @@ export interface HdConstants {
         readonly FAKE_Y: number;
     };
     readonly BB_DEPTH_BIAS: number;
+    readonly DEPTH_PASS: {
+        readonly UNITS: number;
+    };
     readonly HUD: {
         readonly H_PER_SCALE: number;
         readonly MARGIN: number;
@@ -103,7 +106,7 @@ export const HD_SPEC = "ZT-REND-HD";
 export const HD_PREFIX = "HD.";
 const IDS = [
     "FOV.AUTO", "FOV.MIN", "FOV.MAX", "V_SCALE.CONSOLE", "V_SCALE.TALL", "EYE.BASE", "EYE.PER_E", "NEAR", "CPU.MAX_COLUMNS",
-    "FIX.MISS_MAX", "FIX.ROW_TOL", "FIX.NEIGHBOUR", "FIX.BB_TOL", "DOOR.FAKE_X", "DOOR.FAKE_Y", "BB_DEPTH_BIAS",
+    "FIX.MISS_MAX", "FIX.ROW_TOL", "FIX.NEIGHBOUR", "FIX.BB_TOL", "DOOR.FAKE_X", "DOOR.FAKE_Y", "BB_DEPTH_BIAS", "DEPTH_PASS.UNITS",
     "HUD.H_PER_SCALE", "HUD.MARGIN", "HAND.H_PER_PX", "SMOOTH.SNAP_UNITS", "SMOOTH.EASE_FRAMES", "SMOOTH.FRAME_WORK_MS", "GLOW.ALPHA", "GLOW.WIDTH",
     "RAMP.B_BLEND_MAX", "LOOT.TOSS_UNITS", "LOOT.DROP_FRAMES", "LOOT.TOSS_Z", "LOOT.TOSS_PEAK", "LOOT.ALT_MS",
     "SKYGEN.SHIFT", "SKYGEN.BODY_MIN_RUN",
@@ -227,6 +230,7 @@ export function hdConstantsFrom(doc: unknown): HdConstants {
         FIX: Object.freeze({ MISS_MAX: v("FIX.MISS_MAX"), ROW_TOL: v("FIX.ROW_TOL"), NEIGHBOUR: v("FIX.NEIGHBOUR"), BB_TOL: v("FIX.BB_TOL") }),
         DOOR: Object.freeze({ FAKE_X: v("DOOR.FAKE_X"), FAKE_Y: v("DOOR.FAKE_Y") }),
         BB_DEPTH_BIAS: v("BB_DEPTH_BIAS"),
+        DEPTH_PASS: Object.freeze({ UNITS: v("DEPTH_PASS.UNITS") }),
         HUD: Object.freeze({
             H_PER_SCALE: v("HUD.H_PER_SCALE"), MARGIN: v("HUD.MARGIN"),
             SCANNER: a("HUD.SCANNER"), CARDS: a("HUD.CARDS"), IDCARD: a("HUD.IDCARD"), HEALTH: a("HUD.HEALTH"), ENEMIES: a("HUD.ENEMIES"), MESSAGES: a("HUD.MESSAGES"),
